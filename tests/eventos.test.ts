@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combinacoes, formaMao } from '../src/game/eventos';
+import { COMPOSICAO, combinacoes, formaMao } from '../src/game/eventos';
 import type { Carta, EstadoWanted, ProcuradoId } from '../src/game/tipos';
 import { carta as c, cenario } from './cenario';
 
@@ -16,6 +16,9 @@ describe('mãos de pôquer', () => {
     expect(formaMao('trinca', [c('bem', 7), c('pista', 7)])).toBe(false);
     expect(formaMao('doisPares', [c('bem', 7), c('pista', 7), c('bem', 2), c('pista', 2)])).toBe(true);
     expect(formaMao('fullHouse', [c('bem', 1), c('pista', 1), c('capanga', 1), c('bem', 7), c('pista', 7)])).toBe(true);
+  });
+  it('os exemplos do guia formam a mão que ilustram', () => {
+    for (const [tipo, { exemplo }] of Object.entries(COMPOSICAO)) expect(formaMao(tipo as keyof typeof COMPOSICAO, exemplo.map(([t, n]) => c(t, n)))).toBe(true);
   });
   it('toda combinação sugerida é válida', () => {
     const cartas = (['bem', 'pista', 'dinheiro', 'capanga'] as const).flatMap((t) => [3, 4, 5, 6, 7].map((n) => c(t, n)));

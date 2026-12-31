@@ -6,6 +6,8 @@ export function Janela({ titulo, children, fechar }: { titulo: string; children:
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
+    // O foco vai para o primeiro botão, que pode estar no fim: volta a mostrar o começo do texto.
+    d.scrollTop = 0;
     return () => d.close();
   }, []);
   return (

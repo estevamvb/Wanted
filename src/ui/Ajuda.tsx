@@ -1,13 +1,6 @@
 import { PALAVRAS_CHAVE, PROCURADOS, chavesDe } from '../game/cartas';
-import { NOME_MAO, eventosDoModo } from '../game/eventos';
-import type { TipoEvento } from '../game/tipos';
+import { ListaEventos } from './Guia';
 import { Janela } from './Janela';
-
-const ORDEM: TipoEvento[] = ['straightFlush', 'quadra', 'fullHouse', 'flush', 'straight', 'trinca', 'doisPares', 'par'];
-
-const Tabela = ({ cooperativo }: { cooperativo: boolean }) => (
-  <ul>{ORDEM.map((t) => { const e = eventosDoModo(cooperativo)[t]; return <li key={t}><b>{NOME_MAO[t]}, {e.nome}:</b> {e.efeito}</li>; })}</ul>
-);
 
 export const Ajuda = ({ fechar }: { fechar: () => void }) => (
   <Janela titulo="Como jogar" fechar={fechar}>
@@ -34,9 +27,9 @@ export const Ajuda = ({ fechar }: { fechar: () => void }) => (
       <p>Cada prêmio também soma o seu PF ao nível do personagem. Quem perde entrega um prêmio ou recomeça com outro personagem, sem mão e sem área de jogo.</p>
       <p><b>Sorte Grande:</b> no fim de cada turno, quem tem menos PF ganha 1 carta.</p>
       <h3>Eventos</h3>
-      <p>Descarte da mão as cartas que formam uma mão de pôquer. Não vale usar duas cartas iguais, e o Ás vale 1. O jogo avisa quando você pode reagir na vez de outro jogador.</p>
-      <details><summary>Eventos do competitivo</summary><Tabela cooperativo={false} /></details>
-      <details><summary>Eventos do cooperativo</summary><Tabela cooperativo /></details>
+      <p>Descarte da mão as cartas que formam uma mão de pôquer. Não vale usar duas cartas iguais, e o Ás vale 1. O jogo avisa quando você pode reagir na vez de outro jogador. Durante a partida, o botão “Guia de eventos” mostra este resumo.</p>
+      <details><summary>Eventos do competitivo</summary><ListaEventos cooperativo={false} /></details>
+      <details><summary>Eventos do cooperativo</summary><ListaEventos cooperativo /></details>
       <h3>Modo solo e cooperativo</h3>
       <p>O grupo vence se a Pacificação (PF de todos) for maior que o Caos (PF dos procurados que atacaram). De tempos em tempos, no fim do turno, alguém revela uma carta anexada. O procurado com todas as cartas reveladas ataca, e perder uma caçada também provoca um ataque. As mãos ficam abertas para o grupo.</p>
       <h3>Weird West: as Aberrações</h3>

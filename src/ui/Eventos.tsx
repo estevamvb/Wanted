@@ -6,6 +6,9 @@ import type { Carta, EstadoWanted, Jogador, TipoEvento } from '../game/tipos';
 import { CartaJogo, CartaPersonagem, CartaProcurado } from './Cartas';
 import { Janela } from './Janela';
 
+/** Abre o guia por cima da janela, sem perder a decisão. */
+const BotaoGuia = ({ abrir }: { abrir: () => void }) => <button type="button" onClick={abrir}>Guia de eventos</button>;
+
 type Fazer = (move: string, ...args: unknown[]) => void;
 const ids = (cs: Carta[]) => cs.map((c) => c.id);
 
@@ -21,7 +24,7 @@ function Opcao({ cartas, rotulo, onClick }: { cartas: Carta[]; rotulo: string; o
 
 const Titulo = ({ G, tipo }: { G: EstadoWanted; tipo: TipoEvento }) => {
   const e = eventosDoModo(G.cooperativo)[tipo];
-  return <><h3>{NOME_MAO[tipo]}: {e.nome}</h3><p>{e.efeito}</p></>;
+  return <><h3>{NOME_MAO[tipo]}: {e.nome}</h3><p>{e.quando}: {e.efeito}</p></>;
 };
 
 export const TIPOS_DO_TURNO: TipoEvento[] = ['quadra', 'flush', 'doisPares'];
@@ -42,7 +45,8 @@ export function eventosJogaveis(G: EstadoWanted, id: string): TipoEvento[] {
 const bensFurtaveis = (G: EstadoWanted, id: string, mao: Carta[]) =>
   G.ordem.filter((p) => p !== id).flatMap((p) => G.jogadores[p].bens.filter((b) => b.nivel <= nivelDaMao(mao)).map((bem) => ({ p, bem })));
 
-export function JanelaEventos({ G, id, nome, fazer, fechar }: {
+export function JanelaEventos({ G, id, nome, fazer, fechar, abrirGuia }: {
+  abrirGuia: () => void;
   G: EstadoWanted; id: string; nome: (id: string) => string; fazer: Fazer; fechar: () => void;
 }) {
   const { mao } = G.jogadores[id];
@@ -77,26 +81,27 @@ export function JanelaEventos({ G, id, nome, fazer, fechar }: {
         </section>
       )}
       {!tipos.length && <p>Nenhum evento pode ser jogado agora.</p>}
-      <button type="button" onClick={fechar}>Fechar</button>
+      <div className="linha"><button type="button" onClick={fechar}>Fechar</button><BotaoGuia abrir={abrirGuia} /></div>
     </Janela>
   );
 }
 
 /** Full House no início do turno de um adversário. */
-export function JanelaPerdido({ G, eu, daVez, fazer }: { G: EstadoWanted; eu: Jogador; daVez: string; fazer: Fazer }) {
+export function JanelaPerdido({ G, eu, daVez, fazer, abrirGuia }: { abrirGuia: () => void; G: EstadoWanted; eu: Jogador; daVez: string; fazer: Fazer }) {
   return (
     <Janela titulo={`Vai começar o turno de ${daVez}`}>
       <Titulo G={G} tipo="fullHouse" />
       {combinacoes('fullHouse', eu.mao).map((m) => (
         <Opcao key={ids(m).join()} cartas={m} rotulo="Tirar o turno" onClick={() => fazer('eventoPerdido', ids(m))} />
       ))}
-      <button type="button" className="principal" onClick={() => fazer('eventoPerdido', null)}>Guardar as cartas</button>
+      <div className="linha"><button type="button" className="principal" onClick={() => fazer('eventoPerdido', null)}>Guardar as cartas</button><BotaoGuia abrir={abrirGuia} /></div>
     </Janela>
   );
 }
 
 /** Trinca quando um adversário anuncia uma caçada. */
-export function JanelaEmboscada({ G, eu, cacador, nomeCacador, fazer }: {
+export function JanelaEmboscada({ G, eu, cacador, nomeCacador, fazer, abrirGuia }: {
+  abrirGuia: () => void;
   G: EstadoWanted; eu: Jogador; cacador: Jogador; nomeCacador: string; fazer: Fazer;
 }) {
   const alvo = G.ativos[G.cacada!.posicao]!;
@@ -117,13 +122,13 @@ export function JanelaEmboscada({ G, eu, cacador, nomeCacador, fazer }: {
       {combinacoes('trinca', eu.mao).map((m) => (
         <Opcao key={ids(m).join()} cartas={m} rotulo={`Armar emboscada: +${nivelDaMao(m)}`} onClick={() => fazer('eventoEmboscada', ids(m))} />
       ))}
-      <button type="button" className="principal" onClick={() => fazer('eventoEmboscada', null)}>Deixar passar</button>
+      <div className="linha"><button type="button" className="principal" onClick={() => fazer('eventoEmboscada', null)}>Deixar passar</button><BotaoGuia abrir={abrirGuia} /></div>
     </Janela>
   );
 }
 
 /** Cartas reveladas: última chance de o caçador mudar o resultado. */
-export function JanelaRevelada({ G, eu, fazer }: { G: EstadoWanted; eu: Jogador; fazer: Fazer }) {
+export function JanelaRevelada({ G, eu, fazer, abrirGuia }: { abrirGuia: () => void; G: EstadoWanted; eu: Jogador; fazer: Fazer }) {
   const { posicao, topo, ...bonus } = G.cacada!;
   const alvo = G.ativos[posicao]!;
   const anexadas = alvo.anexadas.map((a) => a.carta);
@@ -160,7 +165,10 @@ export function JanelaRevelada({ G, eu, fazer }: { G: EstadoWanted; eu: Jogador;
         {cheias.flatMap((m) => anexadas.map((c, i) => (
           <Opcao key={c.id} cartas={m} rotulo={`Descartar ${nomeCarta(c)} do procurado`} onClick={() => fazer('eventoNaCacada', 'fullHouse', ids(m), i)} />
         )))}</section>}
-      <button type="button" className="principal" onClick={() => fazer('concluirCacada')}>{r.venceu ? 'Capturar' : 'Aceitar o resultado'}</button>
+      <div className="linha">
+        <button type="button" className="principal" onClick={() => fazer('concluirCacada')}>{r.venceu ? 'Capturar' : 'Aceitar o resultado'}</button>
+        {G.eventos && <BotaoGuia abrir={abrirGuia} />}
+      </div>
     </Janela>
   );
 }

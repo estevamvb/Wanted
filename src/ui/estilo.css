@@ -120,6 +120,16 @@ dialog > button { margin-top: 14px; }
 .ajuda ul { padding-left: 20px; }
 .ajuda td, .ajuda th { text-align: left; padding: 3px 22px 3px 0; }
 
+.guia, .ajuda .guia { list-style: none; padding: 0; margin: 12px 0; }
+.guia li { padding: 10px 0; border-top: 1px solid #c4aa7c; }
+.guia li.pronta { margin: 0 -10px; padding: 10px; background: var(--papel-escuro); border-radius: 6px; }
+.selo { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: var(--sangue); color: var(--claro); font-size: .8rem; font-weight: 600; }
+.exemplo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0; }
+.exemplo span { min-width: 32px; padding: 1px 5px; text-align: center; background: #fffaf0; border: 1px solid #8a6a4d; border-radius: 4px; font-weight: 600; }
+.exemplo .vermelha { color: var(--sangue); }
+.exemplo small { margin-left: 6px; font-size: .9rem; color: inherit; }
+.naipes { font-weight: 600; }
+
 @media (max-width: 1000px) {
   .centro { grid-template-columns: minmax(0, 1fr); }
   .minha-area { grid-template-columns: minmax(0, 1fr); }

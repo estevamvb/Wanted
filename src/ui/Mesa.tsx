@@ -8,6 +8,7 @@ import {
 } from '../game/regras';
 import type { Carta, EstadoWanted, Jogador, ResultadoCacada } from '../game/tipos';
 import { Ajuda } from './Ajuda';
+import { GuiaEventos } from './Guia';
 import { CartaJogo, CartaPersonagem, CartaProcurado, CartaVerso } from './Cartas';
 import { JanelaEmboscada, JanelaEventos, JanelaPerdido, JanelaReuniao, JanelaRevelada, eventosJogaveis } from './Eventos';
 import { Janela } from './Janela';
@@ -17,12 +18,15 @@ const s = (n: number, singular: string, plural = `${singular}s`) => `${n} ${n ==
 
 export function Mesa({ config, sair }: { config: Configuracao; sair: () => void }) {
   const [cacadaVista, setCacadaVista] = useState(0);
-  const pausado = useCallback((G: EstadoWanted) => (G.ultimaCacada?.numero ?? 0) > cacadaVista, [cacadaVista]);
+  const [ajuda, setAjuda] = useState(false);
+  const [guia, setGuia] = useState(false);
+  // Os bots esperam enquanto o jogador lê o resultado, a ajuda ou o guia.
+  const pausado = useCallback((G: EstadoWanted) => ajuda || guia || (G.ultimaCacada?.numero ?? 0) > cacadaVista, [cacadaVista, ajuda, guia]);
+  const abrirGuia = () => setGuia(true);
   const { estado, visor, decisor, passarPara, ehHumano, jogar, assumir, fim } = usePartida(config, pausado);
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [noMercado, setNoMercado] = useState<number[]>([]);
   const [alvo, setAlvo] = useState<number | null>(null);
-  const [ajuda, setAjuda] = useState(false);
   const [verEventos, setVerEventos] = useState(false);
   const [fimVisto, setFimVisto] = useState(false);
 
@@ -75,6 +79,7 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
         {grupo && !fim && <span>{G.turnosAteAvanco === 1 ? 'Um procurado avança neste turno' : `Avanço em ${G.turnosAteAvanco} turnos`}</span>}
         <span className="vez" aria-live="polite">{fim ? 'Fim de jogo' : decisor && (minhaVez ? 'Sua vez' : `Vez de ${nome(decisor)}`)}</span>
         <span className="espaco" />
+        {G.eventos && <button type="button" onClick={abrirGuia}>Guia de eventos</button>}
         <button type="button" onClick={() => setAjuda(true)}>Ajuda</button>
         <button type="button" onClick={sair}>Sair</button>
       </header>
@@ -183,12 +188,13 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
         <ol>{[...G.registro].reverse().map((r, i) => <li key={G.registro.length - i}>{r}</li>)}</ol>
       </details>
 
-      {verEventos && emAcao && <JanelaEventos G={G} id={visor} nome={nome} fazer={fazer} fechar={() => setVerEventos(false)} />}
-      {livre && pendencia === 'perdidoNoDeserto' && <JanelaPerdido G={G} eu={eu} daVez={nome(ctx.currentPlayer)} fazer={fazer} />}
-      {livre && pendencia === 'emboscada' && <JanelaEmboscada G={G} eu={eu} cacador={G.jogadores[ctx.currentPlayer]} nomeCacador={nome(ctx.currentPlayer)} fazer={fazer} />}
-      {livre && pendencia === 'cacadaRevelada' && <JanelaRevelada G={G} eu={eu} fazer={fazer} />}
+      {verEventos && emAcao && <JanelaEventos G={G} id={visor} nome={nome} fazer={fazer} fechar={() => setVerEventos(false)} abrirGuia={abrirGuia} />}
+      {livre && pendencia === 'perdidoNoDeserto' && <JanelaPerdido G={G} eu={eu} daVez={nome(ctx.currentPlayer)} fazer={fazer} abrirGuia={abrirGuia} />}
+      {livre && pendencia === 'emboscada' && <JanelaEmboscada G={G} eu={eu} cacador={G.jogadores[ctx.currentPlayer]} nomeCacador={nome(ctx.currentPlayer)} fazer={fazer} abrirGuia={abrirGuia} />}
+      {livre && pendencia === 'cacadaRevelada' && <JanelaRevelada G={G} eu={eu} fazer={fazer} abrirGuia={abrirGuia} />}
       {livre && pendencia === 'reuniao' && <JanelaReuniao G={G} nome={nome} fazer={fazer} />}
       {ajuda && <Ajuda fechar={() => setAjuda(false)} />}
+      {guia && <GuiaEventos G={G} id={visor} fechar={() => setGuia(false)} />}
       {cacada && !ajuda && <Resultado r={cacada} nome={nome(cacada.jogador)} ataque={G.cooperativo} fechar={() => setCacadaVista(cacada.numero)} />}
       {!cacada && passarPara && (
         <Janela key={`passe-${passarPara}`} titulo="Passe o aparelho">

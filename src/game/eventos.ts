@@ -6,27 +6,39 @@ export const NOME_MAO: Record<TipoEvento, string> = {
   flush: 'Flush', fullHouse: 'Full House', quadra: 'Quadra', straightFlush: 'Straight Flush',
 };
 
-export interface Evento { nome: string; efeito: string }
+export interface Evento { nome: string; quando: string; efeito: string }
+
+/** Que cartas formam cada mão, com um exemplo. */
+export const COMPOSICAO: Record<TipoEvento, { texto: string; exemplo: [TipoRecurso, number][] }> = {
+  straightFlush: { texto: '5 em sequência, do mesmo naipe', exemplo: [['capanga', 6], ['capanga', 7], ['capanga', 8], ['capanga', 9], ['capanga', 10]] },
+  quadra: { texto: '4 do mesmo nível', exemplo: [['bem', 8], ['capanga', 8], ['dinheiro', 8], ['pista', 8]] },
+  fullHouse: { texto: '3 de um nível e 2 de outro', exemplo: [['bem', 4], ['capanga', 4], ['dinheiro', 4], ['bem', 7], ['pista', 7]] },
+  flush: { texto: '5 do mesmo naipe', exemplo: [['dinheiro', 1], ['dinheiro', 3], ['dinheiro', 5], ['dinheiro', 7], ['dinheiro', 8]] },
+  straight: { texto: '5 em sequência', exemplo: [['pista', 2], ['bem', 3], ['dinheiro', 4], ['capanga', 5], ['bem', 6]] },
+  trinca: { texto: '3 do mesmo nível', exemplo: [['bem', 6], ['capanga', 6], ['pista', 6]] },
+  doisPares: { texto: '2 pares de níveis diferentes', exemplo: [['bem', 9], ['pista', 9], ['capanga', 2], ['dinheiro', 2]] },
+  par: { texto: '2 do mesmo nível', exemplo: [['bem', 7], ['capanga', 7]] },
+};
 
 const COMUNS = {
-  straightFlush: { nome: 'Plano perfeito', efeito: 'Na sua caçada, bens e capangas do procurado passam a valer 0.' },
-  flush: { nome: 'Madrugando e cavalgando', efeito: 'No seu turno, ganhe 2 ações extras.' },
-  straight: { nome: 'Sorte grande', efeito: 'Ao comprar, use a soma da sequência como dinheiro.' },
-  par: { nome: 'Tiro certeiro', efeito: 'Na sua caçada, some o nível da carta do par ao seu total.' },
+  straightFlush: { nome: 'Plano perfeito', quando: 'Na sua caçada', efeito: 'bens e capangas do procurado passam a valer 0.' },
+  flush: { nome: 'Madrugando e cavalgando', quando: 'No seu turno', efeito: 'ganhe 2 ações extras.' },
+  straight: { nome: 'Sorte grande', quando: 'Ao comprar', efeito: 'use a soma da sequência como dinheiro.' },
+  par: { nome: 'Tiro certeiro', quando: 'Na sua caçada', efeito: 'some o nível da carta do par ao seu total.' },
 };
 const COMPETITIVO: Record<TipoEvento, Evento> = {
   ...COMUNS,
-  quadra: { nome: 'Assaltos por toda parte', efeito: 'Os adversários descartam bens e capangas em jogo de nível igual ou menor que o da quadra.' },
-  fullHouse: { nome: 'Perdido no deserto', efeito: 'No início do turno de um adversário, ele perde o turno.' },
-  trinca: { nome: 'Emboscada', efeito: 'Quando um adversário caça, some o nível da trinca ao procurado.' },
-  doisPares: { nome: 'Furto noturno', efeito: 'No seu turno, tome de um adversário um bem de nível até o do maior par.' },
+  quadra: { nome: 'Assaltos por toda parte', quando: 'No seu turno', efeito: 'os adversários descartam bens e capangas em jogo de nível igual ou menor que o da quadra.' },
+  fullHouse: { nome: 'Perdido no deserto', quando: 'No início do turno de um adversário', efeito: 'ele perde o turno.' },
+  trinca: { nome: 'Emboscada', quando: 'Quando um adversário caça', efeito: 'some o nível da trinca ao procurado.' },
+  doisPares: { nome: 'Furto noturno', quando: 'No seu turno', efeito: 'tome de um adversário um bem de nível até o do maior par.' },
 };
 const COOPERATIVO: Record<TipoEvento, Evento> = {
   ...COMUNS,
-  quadra: { nome: 'Retardar ataque', efeito: 'No seu turno, vire para baixo as cartas reveladas de um procurado.' },
-  fullHouse: { nome: 'Ataque premeditado', efeito: 'Na sua caçada, descarte uma carta anexada ao procurado.' },
-  trinca: { nome: 'Caçada implacável', efeito: 'Ao caçar, use as cartas da trinca como pistas.' },
-  doisPares: { nome: 'Reunião de emergência', efeito: 'No seu turno, o grupo troca cartas livremente.' },
+  quadra: { nome: 'Retardar ataque', quando: 'No seu turno', efeito: 'vire para baixo as cartas reveladas de um procurado.' },
+  fullHouse: { nome: 'Ataque premeditado', quando: 'Na sua caçada', efeito: 'descarte uma carta anexada ao procurado.' },
+  trinca: { nome: 'Caçada implacável', quando: 'Ao caçar', efeito: 'use as cartas da trinca como pistas.' },
+  doisPares: { nome: 'Reunião de emergência', quando: 'No seu turno', efeito: 'o grupo troca cartas livremente.' },
 };
 export const eventosDoModo = (cooperativo: boolean) => (cooperativo ? COOPERATIVO : COMPETITIVO);
 
