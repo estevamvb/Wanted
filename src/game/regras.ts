@@ -50,6 +50,8 @@ export interface EntradaCacada {
 }
 
 export const PISTAS_CARNICAL = 2;
+/** Máximo de capangas descartados que o Necromante toma durante a partida. */
+export const LIMITE_NECROMANTE = 3;
 
 /** Passos 5 a 7 da caçada: efeitos do procurado, efeitos do jogador e comparação. */
 export function calcularCacada(e: EntradaCacada): CalculoCacada {

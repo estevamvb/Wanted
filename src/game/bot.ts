@@ -2,7 +2,7 @@ import type { Ctx } from 'boardgame.io';
 import { PROCURADOS, criarDeck, ehArma, ehCavalo, serveComo } from './cartas';
 import { combinacoes, eventosLiberados, nivelDaMao } from './eventos';
 import {
-  LIMITE_BENS, LIMITE_MAO, PISTAS_CARNICAL, bensNoLimite, calcularCacada, capangaDoCoveiro, custoCarta, limitePreparar, soma, valorPistas,
+  LIMITE_BENS, LIMITE_MAO, LIMITE_NECROMANTE, PISTAS_CARNICAL, bensNoLimite, calcularCacada, capangaDoCoveiro, custoCarta, limitePreparar, soma, valorPistas,
 } from './regras';
 import type { Carta, EstadoWanted, Jogador, ProcuradoAtivo } from './tipos';
 
@@ -152,9 +152,7 @@ function agir(G: EstadoWanted, ctx: Ctx, id: string, rnd: () => number): Jogada 
   const restantes = G.totalProcurados - G.cacados - G.caos.length;
   const rodada = ctx.turn / ctx.numPlayers;
   const corteBase = G.cooperativo ? 0.6 : restantes <= 2 ? 0.55 : 0.7;
-  // Só resta o Necromante: esperar o deixa mais forte, e uma derrota o faz perder os capangas acumulados.
-  const soNecromante = !G.cooperativo && ativosDe(G).every(({ a }) => a.id === 'necromante');
-  const corte = Math.max(0, corteBase - (soNecromante ? 0.08 * Math.max(0, rodada - 8) : 0.04 * Math.max(0, rodada - 20)));
+  const corte = Math.max(0, corteBase - 0.04 * Math.max(0, rodada - 20));
 
   let caca: { jogada: Jogada; valor: number } | null = null;
   let duvida: Jogada | null = null;
@@ -220,12 +218,12 @@ function decidirNaCacada(G: EstadoWanted, j: Jogador): Jogada {
   }
   if (calcular().venceu || !eventosLiberados(G)) return concluir;
   const ids = (cs: Carta[]) => cs.map((c) => c.id);
-  const necromante = alvo.id === 'necromante';
-  const pares = combinacoes('par', j.mao, necromante);
-  // O Necromante fica com os capangas gastos no evento.
+  const vagas = alvo.id === 'necromante' ? LIMITE_NECROMANTE - G.tomadosPeloNecromante : 0;
+  const pares = combinacoes('par', j.mao, vagas > 0);
+  // O Necromante toma os capangas gastos no evento, até o limite.
   const vence = (ps: Carta[][]) => calcular({
     bonusCacador: bonus.bonusCacador + soma(ps.map((p) => p[0].nivel)),
-    anexadas: necromante ? [...anexadas, ...ps.flat().filter((c) => c.tipo === 'capanga')] : anexadas,
+    anexadas: [...anexadas, ...ps.flat().filter((c) => c.tipo === 'capanga').slice(0, vagas)],
   }).venceu;
   const suficiente = pares.filter((p) => vence([p])).at(-1);
   if (suficiente) return { move: 'eventoNaCacada', args: ['par', ids(suficiente)] };

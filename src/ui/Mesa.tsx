@@ -3,7 +3,7 @@ import { menorPagamento } from '../game/bot';
 import { NOME_MAO, combinacoes, eventosLiberados } from '../game/eventos';
 import { PERSONAGENS, PROCURADOS, chavesDe, nomeCarta, serveComo } from '../game/cartas';
 import {
-  LIMITE_BENS, LIMITE_MAO, bensNoLimite, PISTAS_CARNICAL, placarGrupo, calcularCacada, capangaDoCoveiro, custoCarta, emJogo, limitePreparar, nivelPersonagem, soma, totalPF,
+  LIMITE_BENS, LIMITE_MAO, LIMITE_NECROMANTE, bensNoLimite, PISTAS_CARNICAL, placarGrupo, calcularCacada, capangaDoCoveiro, custoCarta, emJogo, limitePreparar, nivelPersonagem, soma, totalPF,
   valorDinheiro, valorPistas,
 } from '../game/regras';
 import type { Carta, EstadoWanted, Jogador, ResultadoCacada } from '../game/tipos';
@@ -99,6 +99,7 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
                   <h3>{PROCURADOS[a.id].nome}</h3>
                   <p className="dados">Nível {PROCURADOS[a.id].nivel} · {PROCURADOS[a.id].pf} PF · {PROCURADOS[a.id].pistas} em pistas</p>
                   <p className="efeito">{PROCURADOS[a.id].efeito}</p>
+                  {a.id === 'necromante' && <p className="efeito">Já tomou {G.tomadosPeloNecromante} de {LIMITE_NECROMANTE}.</p>}
                   {chavesDe(a.id).map((k) => <p key={k.nome} className="efeito"><b>{k.nome}:</b> {k.texto}.</p>)}
                   <div className="ocultas">
                     {a.anexadas.map((x, k) => {

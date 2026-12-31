@@ -34,7 +34,7 @@ export const PROCURADOS: Record<ProcuradoId, Procurado> = {
   espectral: aberracao('espectral', 'Espectral', 'ouros', 'K', 'Se Espectral vencer, o jogador perde um dos seus prêmios.', { desarmado: true }),
   corvo: aberracao('corvo', 'O Corvo', 'espadas', 'J', 'Enquanto estiver em jogo, a cada início de turno descarte o bem de menor valor em jogo.'),
   espantalho: aberracao('espantalho', 'A Espantalho', 'espadas', 'Q', 'As cartas de Pista e de Dinheiro anexadas somam seu valor.'),
-  necromante: aberracao('necromante', 'Necromante', 'espadas', 'K', 'Enquanto estiver em jogo, todos os capangas descartados são anexados a ele.', { desarmado: true }),
+  necromante: aberracao('necromante', 'Necromante', 'espadas', 'K', 'Enquanto estiver em jogo, os capangas descartados são anexados a ele, até 3 na partida.', { desarmado: true }),
   verme: aberracao('verme', 'O Verme', 'copas', 'J', 'Enquanto estiver em jogo, a cada início de turno descarte o capanga de menor valor em jogo.', { desarmado: true, solitario: true }),
   noturna: aberracao('noturna', 'Noturna', 'copas', 'Q', 'Revele a carta do topo do deck: se for Pista, Noturna vence imediatamente.'),
   carnical: aberracao('carnical', 'O Carniçal', 'copas', 'K', 'Só pode ser vencido se o jogador descartar mais 2 cartas de Pista durante a caçada.'),

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PROCURADOS, nomeCarta, rotuloNivel, serveComo } from '../game/cartas';
 import { NOME_MAO, combinacoes, eventosDoModo, eventosLiberados, nivelDaMao } from '../game/eventos';
-import { PISTAS_CARNICAL, calcularCacada } from '../game/regras';
+import { LIMITE_NECROMANTE, PISTAS_CARNICAL, calcularCacada } from '../game/regras';
 import type { Carta, EstadoWanted, Jogador, TipoEvento } from '../game/tipos';
 import { CartaJogo, CartaPersonagem, CartaProcurado } from './Cartas';
 import { Janela } from './Janela';
@@ -133,7 +133,8 @@ export function JanelaRevelada({ G, eu, fazer }: { G: EstadoWanted; eu: Jogador;
   const pistas = alvo.id === 'carnical' && !bonus.pistasExtras
     ? eu.mao.filter((c) => serveComo(c, 'pista')).sort((a, b) => a.nivel - b.nivel).slice(0, PISTAS_CARNICAL) : [];
   const podeDescartar = pistas.length === PISTAS_CARNICAL;
-  const pares = jogaveis ? combinacoes('par', eu.mao, alvo.id === 'necromante') : [];
+  const vagas = alvo.id === 'necromante' ? LIMITE_NECROMANTE - G.tomadosPeloNecromante : 0;
+  const pares = jogaveis ? combinacoes('par', eu.mao, vagas > 0) : [];
   const planos = !jogaveis || bonus.anularAnexos ? [] : combinacoes('straightFlush', eu.mao);
   const cheias = jogaveis && G.cooperativo ? combinacoes('fullHouse', eu.mao).slice(0, 1) : [];
   return (
@@ -150,7 +151,7 @@ export function JanelaRevelada({ G, eu, fazer }: { G: EstadoWanted; eu: Jogador;
         <section><h3>Exigência do Carniçal</h3>
           <Opcao cartas={pistas} rotulo={`Descartar ${PISTAS_CARNICAL} Pistas`} onClick={() => fazer('descartarPistas', ids(pistas))} /></section>
       )}
-      {alvo.id === 'necromante' && pares.length > 0 && <p>Capangas gastos em eventos ficam com o Necromante e somam para ele.</p>}
+      {vagas > 0 && pares.length > 0 && <p>Capangas gastos em eventos ficam com o Necromante e somam para ele (ainda cabem {vagas}).</p>}
       {pares.length > 0 && <section><Titulo G={G} tipo="par" />
         {pares.map((m) => <Opcao key={m[0].id} cartas={m} rotulo={`Somar +${m[0].nivel}`} onClick={() => fazer('eventoNaCacada', 'par', ids(m))} />)}</section>}
       {planos.length > 0 && <section><Titulo G={G} tipo="straightFlush" />

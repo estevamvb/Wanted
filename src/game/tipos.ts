@@ -52,6 +52,8 @@ export interface CartaAnexada {
   vistaPor: string[];
   /** Com a face para cima, visível para todos. */
   revelada: boolean;
+  /** Capanga descartado que o Necromante tomou para si. */
+  tomada?: boolean;
 }
 
 /** Mãos de pôquer que ativam eventos, da mais fraca para a mais forte. */
@@ -145,6 +147,8 @@ export interface EstadoWanted {
   caos: ProcuradoId[];
   /** Cooperativo: turnos que faltam para um procurado avançar, contando o atual. */
   turnosAteAvanco: number;
+  /** Capangas descartados que o Necromante já tomou nesta partida. */
+  tomadosPeloNecromante: number;
   cacada: CacadaEmCurso | null;
   /** Depois das ações: Sorte Grande, avanço dos procurados (cooperativo) e fim. */
   encerramento: 'nao' | 'sorte' | 'avanco';

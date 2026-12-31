@@ -63,16 +63,22 @@ describe('efeitos na partida', () => {
     t.client.moves.cacar(0, PAGO);
     expect(t.G().ultimaCacada).toMatchObject({ totalProcurado: 19, venceu: true });
   });
-  it('Necromante fica com os capangas descartados e os perde quando vence', () => {
+  it('Necromante toma no máximo 3 capangas na partida e os mantém quando vence', () => {
     const t = cenario((G) => { so(G, 'necromante', c('dinheiro', 2)); G.mercado = [c('capanga', 6), c('capanga', 4), c('pista', 1), null, null, null]; });
     t.client.moves.explorar();
     expect(t.G().ativos[0]!.anexadas.filter((a) => a.revelada).map((a) => a.carta.nivel)).toEqual([6, 4]);
     expect(t.G().descarte.map((x) => x.tipo)).toEqual(['pista']);
-    const u = cenario((G, p) => { so(G, 'necromante', c('dinheiro', 2)); G.ativos[0]!.anexadas.push({ ...oculta(c('capanga', 10)), revelada: true }); G.jogadores[p].mao = pagar; });
+    const cheio = cenario((G) => { so(G, 'necromante'); G.tomadosPeloNecromante = 1; G.mercado = [c('capanga', 2), c('capanga', 9), c('capanga', 5), null, null, null]; });
+    cheio.client.moves.explorar();
+    expect(cheio.G().ativos[0]!.anexadas.map((a) => a.carta.nivel)).toEqual([9, 5]);
+    expect(cheio.G().descarte.map((x) => x.nivel)).toEqual([2]);
+    expect(cheio.G().tomadosPeloNecromante).toBe(3);
+    const u = cenario((G, p) => { so(G, 'necromante', c('dinheiro', 2)); G.ativos[0]!.anexadas.push({ ...oculta(c('capanga', 10)), revelada: true, tomada: true }); G.jogadores[p].mao = pagar; });
     u.client.moves.cacar(0, PAGO);
     expect(u.G().ultimaCacada!.totalProcurado).toBe(23);
-    expect(u.G().ativos[0]!.anexadas).toHaveLength(3);
-    expect(u.G().ativos[0]!.anexadas.every((a) => !a.revelada)).toBe(true);
+    // 3 novas ocultas e o capanga que ele já tinha tomado.
+    expect(u.G().ativos[0]!.anexadas.map((a) => a.revelada)).toEqual([false, false, false, true]);
+    expect(u.G().ativos[0]!.anexadas[3].carta.nivel).toBe(10);
   });
   it('Espectral leva um prêmio à escolha antes da derrota comum', () => {
     const t = cenario((G, p) => { so(G, 'espectral'); G.jogadores[p].mao = pagar; G.jogadores[p].premios = ['nina', 'clint']; G.cacados = 2; });

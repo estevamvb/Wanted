@@ -4,7 +4,7 @@ import { PERSONAGENS, PROCURADOS, criarDeck, ehDinamite, nomeCarta, serveComo } 
 import { NOME_MAO, eventosDoModo, eventosLiberados, formaMao, nivelDaMao, temMao } from './eventos';
 import { compararMaos, melhorMao } from './poker';
 import {
-  INTERVALO_AVANCO, LIMITE_BENS, LIMITE_MAO, PISTAS_CARNICAL, TAMANHO_MERCADO, bensNoLimite, calcularCacada, capangaDoCoveiro, custoCarta, emJogo,
+  INTERVALO_AVANCO, LIMITE_BENS, LIMITE_MAO, LIMITE_NECROMANTE, PISTAS_CARNICAL, TAMANHO_MERCADO, bensNoLimite, calcularCacada, capangaDoCoveiro, custoCarta, emJogo,
   menorEmJogo, jogadorSorteGrande,
   limitePreparar, placarGrupo, podeCacar, podePagar, soma, totalPF, valorDinheiro,
 } from './regras';
@@ -52,13 +52,14 @@ function comprarDoDeck(G: EstadoWanted, random: Contexto['random']): Carta | nul
   return G.deck.shift() ?? null;
 }
 
-/** Manda cartas para o descarte. Com o Necromante em jogo, os capangas vão para ele. */
+/** Manda cartas para o descarte. Com o Necromante em jogo, os capangas vão para ele até o limite da partida, do maior para o menor. */
 function descartarCartas(G: EstadoWanted, cartas: Carta[]) {
   const necromante = G.ativos.find((a) => a?.id === 'necromante');
   if (!necromante) { G.descarte.push(...cartas); return; }
-  const capangas = cartas.filter((x) => x.tipo === 'capanga');
-  G.descarte.push(...cartas.filter((x) => x.tipo !== 'capanga'));
-  necromante.anexadas.push(...capangas.map((carta) => ({ carta, vistaPor: [], revelada: true })));
+  const capangas = cartas.filter((x) => x.tipo === 'capanga').sort((a, b) => b.nivel - a.nivel).slice(0, LIMITE_NECROMANTE - G.tomadosPeloNecromante);
+  G.tomadosPeloNecromante += capangas.length;
+  G.descarte.push(...sem(cartas, capangas));
+  necromante.anexadas.push(...capangas.map((carta) => ({ carta, vistaPor: [], revelada: true, tomada: true })));
   if (capangas.length) anotar(G, `Necromante toma para si: ${capangas.map(nomeCarta).join(', ')}.`);
 }
 
@@ -349,9 +350,10 @@ function resolverCacada(c: Contexto) {
     } else {
       // As cartas reveladas são trocadas por novas ocultas. Se ficassem, um procurado com cartas
       // altas (sobretudo Mabel) poderia se tornar invencível e a partida nunca terminaria.
-      // Vale também para os capangas que o Necromante acumulou.
-      G.descarte.push(...anexadas);
-      alvo.anexadas = anexarOcultas(G, alvo.id, random);
+      // O Necromante fica com os capangas que tomou.
+      const tomadas = alvo.anexadas.filter((a) => a.tomada);
+      G.descarte.push(...alvo.anexadas.filter((a) => !a.tomada).map((a) => a.carta));
+      alvo.anexadas = [...anexarOcultas(G, alvo.id, random), ...tomadas];
     }
     if (alvo.id === 'espectral' && j.premios.length > 1) G.pendencias.push({ tipo: 'perderPremio', jogador: cacador });
     else {
@@ -661,6 +663,7 @@ function preparacao(numJogadores: number, { modo, elenco, ...opcoes }: Required<
     ...opcoes,
     caos: [],
     turnosAteAvanco: INTERVALO_AVANCO[opcoes.dificuldade],
+    tomadosPeloNecromante: 0,
     cacada: null,
     encerramento: 'nao',
     ordem: ids.map((_, i) => ids[(primeiro + i) % numJogadores]),
