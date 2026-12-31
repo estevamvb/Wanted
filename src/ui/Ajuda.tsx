@@ -1,3 +1,4 @@
+import { PALAVRAS_CHAVE, PROCURADOS, chavesDe } from '../game/cartas';
 import { NOME_MAO, eventosDoModo } from '../game/eventos';
 import type { TipoEvento } from '../game/tipos';
 import { Janela } from './Janela';
@@ -38,6 +39,17 @@ export const Ajuda = ({ fechar }: { fechar: () => void }) => (
       <details><summary>Eventos do cooperativo</summary><Tabela cooperativo /></details>
       <h3>Modo solo e cooperativo</h3>
       <p>O grupo vence se a Pacificação (PF de todos) for maior que o Caos (PF dos procurados que atacaram). De tempos em tempos, no fim do turno, alguém revela uma carta anexada. O procurado com todas as cartas reveladas ataca, e perder uma caçada também provoca um ataque. As mãos ficam abertas para o grupo.</p>
+      <h3>Weird West: as Aberrações</h3>
+      <p>Seguem as regras dos outros procurados, com efeitos mais cruéis. Escolha jogar só com elas ou misturadas aos procurados comuns.</p>
+      <ul>
+        {Object.values(PALAVRAS_CHAVE).map((k) => <li key={k.nome}><b>{k.nome}:</b> {k.texto}.</li>)}
+        <li><b>Em jogo:</b> cartas no Mercado, nas áreas de jogo dos jogadores e os procurados revelados. Descarte, pilha de personagens e prêmios não contam.</li>
+      </ul>
+      <details><summary>As 12 Aberrações</summary>
+        <ul>{Object.values(PROCURADOS).filter((p) => p.aberracao).map((p) => (
+          <li key={p.id}><b>{p.nome} ({p.figura}):</b> {p.efeito}{chavesDe(p.id).map((k) => ` ${k.nome}.`)}</li>
+        ))}</ul>
+      </details>
       <p><b>Limites:</b> 10 cartas na mão e 2 bens. O Cavalo não conta. O Capanga A vale como Pista ou Dinheiro 1.</p>
     </div>
     <button type="button" className="principal" onClick={fechar}>Entendi</button>

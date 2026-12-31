@@ -7,8 +7,13 @@ const proc = (
   figura: Procurado['figura'], efeito: string, pistas?: number,
 ): Procurado => {
   const pf = { J: 1, Q: 2, K: 3 }[figura];
-  return { id, nome, naipe, figura, nivel: 10 + pf, pf, pistas: pistas ?? 10 + pf, efeito };
+  return { id, nome, naipe, figura, nivel: 10 + pf, pf, pistas: pistas ?? 10 + pf, efeito, aberracao: false, desarmado: false, solitario: false };
 };
+
+const aberracao = (
+  id: ProcuradoId, nome: string, naipe: Procurado['naipe'], figura: Procurado['figura'], efeito: string,
+  chaves: Partial<Pick<Procurado, 'desarmado' | 'solitario'>> = {},
+): Procurado => ({ ...proc(id, nome, naipe, figura, efeito), aberracao: true, ...chaves });
 
 export const PROCURADOS: Record<ProcuradoId, Procurado> = {
   jeremiah: proc('jeremiah', 'Jeremiah "O Carrasco" Graves', 'ouros', 'J', '+3 de nível para cada capanga anexado.'),
@@ -23,7 +28,27 @@ export const PROCURADOS: Record<ProcuradoId, Procurado> = {
   roscoe: proc('roscoe', 'Roscoe "Veneno" McGraw', 'paus', 'J', 'Descarte o capanga de menor nível do jogador.'),
   cassidy: proc('cassidy', 'Cassidy "Fúria Selvagem" Malone', 'paus', 'Q', 'Cada carta de ouros anexada dá +5 ao nível de Cassidy.'),
   royce: proc('royce', 'Royce "Coração de Pedra" Malloy', 'paus', 'K', 'Descarte a carta de maior valor (arma ou capanga) anexada ao personagem.'),
+
+  'homem-fera': aberracao('homem-fera', 'Homem Fera', 'ouros', 'J', 'Suas armas valem 0 contra o Homem Fera.'),
+  gemeas: aberracao('gemeas', 'As Gêmeas Vampiras', 'ouros', 'Q', 'Descarte todos os capangas do jogador.'),
+  espectral: aberracao('espectral', 'Espectral', 'ouros', 'K', 'Se Espectral vencer, o jogador perde um dos seus prêmios.', { desarmado: true }),
+  corvo: aberracao('corvo', 'O Corvo', 'espadas', 'J', 'Enquanto estiver em jogo, a cada início de turno descarte o bem de menor valor em jogo.'),
+  espantalho: aberracao('espantalho', 'A Espantalho', 'espadas', 'Q', 'As cartas de Pista e de Dinheiro anexadas somam seu valor.'),
+  necromante: aberracao('necromante', 'Necromante', 'espadas', 'K', 'Enquanto estiver em jogo, todos os capangas descartados são anexados a ele.', { desarmado: true }),
+  verme: aberracao('verme', 'O Verme', 'copas', 'J', 'Enquanto estiver em jogo, a cada início de turno descarte o capanga de menor valor em jogo.', { desarmado: true, solitario: true }),
+  noturna: aberracao('noturna', 'Noturna', 'copas', 'Q', 'Revele a carta do topo do deck: se for Pista, Noturna vence imediatamente.'),
+  carnical: aberracao('carnical', 'O Carniçal', 'copas', 'K', 'Só pode ser vencido se o jogador descartar mais 2 cartas de Pista durante a caçada.'),
+  coveiro: aberracao('coveiro', 'Coveiro', 'paus', 'J', 'No início da caçada, anexe a ele o capanga de maior nível do descarte.'),
+  sombra: aberracao('sombra', 'A Sombra do Pântano', 'paus', 'Q', 'Enquanto estiver em jogo, eventos não podem ser jogados.', { desarmado: true }),
+  chama: aberracao('chama', 'Chama da Morte', 'paus', 'K', 'Tem nível 30 na caçada.', { desarmado: true }),
 };
+
+export const PALAVRAS_CHAVE = {
+  desarmado: { nome: 'Desarmado', texto: 'bens anexados não somam no seu nível' },
+  solitario: { nome: 'Solitário', texto: 'capangas anexados não somam no seu nível' },
+} as const;
+export const chavesDe = (id: ProcuradoId) =>
+  (['desarmado', 'solitario'] as const).filter((k) => PROCURADOS[id][k]).map((k) => PALAVRAS_CHAVE[k]);
 
 const pers = (id: PersonagemId, nome: string, habilidade: string): Personagem => ({ id, nome, nivel: 4, habilidade });
 

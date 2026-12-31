@@ -1,10 +1,11 @@
 import type { Ctx, FnContext, Game, MoveFn } from 'boardgame.io';
 import { INVALID_MOVE, Stage } from 'boardgame.io/core';
-import { PERSONAGENS, PROCURADOS, criarDeck, ehDinamite, nomeCarta } from './cartas';
-import { NOME_MAO, eventosDoModo, formaMao, nivelDaMao, temMao } from './eventos';
+import { PERSONAGENS, PROCURADOS, criarDeck, ehDinamite, nomeCarta, serveComo } from './cartas';
+import { NOME_MAO, eventosDoModo, eventosLiberados, formaMao, nivelDaMao, temMao } from './eventos';
 import { compararMaos, melhorMao } from './poker';
 import {
-  INTERVALO_AVANCO, LIMITE_BENS, LIMITE_MAO, TAMANHO_MERCADO, bensNoLimite, calcularCacada, custoCarta, jogadorSorteGrande,
+  INTERVALO_AVANCO, LIMITE_BENS, LIMITE_MAO, PISTAS_CARNICAL, TAMANHO_MERCADO, bensNoLimite, calcularCacada, capangaDoCoveiro, custoCarta, emJogo,
+  menorEmJogo, jogadorSorteGrande,
   limitePreparar, placarGrupo, podeCacar, podePagar, soma, totalPF, valorDinheiro,
 } from './regras';
 import type { Carta, CartaAnexada, EstadoWanted, FimDeJogo, Jogador, ModoPartida, OpcoesJogo, PersonagemId, ProcuradoId, TipoEvento } from './tipos';
@@ -49,6 +50,33 @@ function comprarDoDeck(G: EstadoWanted, random: Contexto['random']): Carta | nul
     anotar(G, 'O deck acabou: o descarte foi embaralhado e virou o novo deck.');
   }
   return G.deck.shift() ?? null;
+}
+
+/** Manda cartas para o descarte. Com o Necromante em jogo, os capangas vão para ele. */
+function descartarCartas(G: EstadoWanted, cartas: Carta[]) {
+  const necromante = G.ativos.find((a) => a?.id === 'necromante');
+  if (!necromante) { G.descarte.push(...cartas); return; }
+  const capangas = cartas.filter((x) => x.tipo === 'capanga');
+  G.descarte.push(...cartas.filter((x) => x.tipo !== 'capanga'));
+  necromante.anexadas.push(...capangas.map((carta) => ({ carta, vistaPor: [], revelada: true })));
+  if (capangas.length) anotar(G, `Necromante toma para si: ${capangas.map(nomeCarta).join(', ')}.`);
+}
+
+/** O Corvo e O Verme: a cada início de turno, some o bem ou o capanga de menor nível em jogo. */
+function pragas(G: EstadoWanted, daVez: string, random: Contexto['random']) {
+  for (const [id, tipo] of [['corvo', 'bem'], ['verme', 'capanga']] as const) {
+    const menor = emJogo(G, id) ? menorEmJogo(G, tipo, daVez) : null;
+    if (!menor) continue;
+    const { carta, dono } = menor;
+    if (dono === null) G.mercado[G.mercado.findIndex((x) => x?.id === carta.id)] = null;
+    else {
+      const area = tipo === 'bem' ? 'bens' : 'capangas';
+      G.jogadores[dono][area] = sem(G.jogadores[dono][area], [carta]);
+    }
+    anotar(G, `${PROCURADOS[id].nome} faz sumir ${nomeCarta(carta)} ${dono === null ? 'do mercado' : `de ${nomeJogador(G, dono)}`}.`);
+    descartarCartas(G, [carta]);
+    reporMercado(G, random);
+  }
 }
 
 function reporMercado(G: EstadoWanted, random: Contexto['random']) {
@@ -180,7 +208,7 @@ const comprar: Mover = (c, idsBaixar: string[], idsDinheiro: string[], idsVender
   const sequencia = escolher(j.mao, idsSequencia);
   if (!baixar?.length || !dinheiro || !vender || !sequencia) return INVALID_MOVE;
   // Sorte grande (Straight): a soma da sequência vale como dinheiro.
-  if (sequencia.length && !(G.eventos && formaMao('straight', sequencia))) return INVALID_MOVE;
+  if (sequencia.length && !(eventosLiberados(G) && formaMao('straight', sequencia))) return INVALID_MOVE;
   if (sequencia.some((x) => baixar.includes(x) || dinheiro.includes(x))) return INVALID_MOVE;
   if (baixar.some((x) => x.tipo !== 'bem' && x.tipo !== 'capanga')) return INVALID_MOVE;
   if (!podePagar(dinheiro, 'dinheiro') || baixar.some((x) => dinheiro.includes(x))) return INVALID_MOVE;
@@ -189,7 +217,7 @@ const comprar: Mover = (c, idsBaixar: string[], idsDinheiro: string[], idsVender
 
   j.mao = sem(j.mao, [...baixar, ...dinheiro, ...sequencia]);
   j.bens = sem(j.bens, vender);
-  G.descarte.push(...dinheiro, ...vender, ...sequencia);
+  descartarCartas(G, [...dinheiro, ...vender, ...sequencia]);
   if (sequencia.length) anunciar(G, playerID, 'straight');
   j.bens.push(...baixar.filter((x) => x.tipo === 'bem'));
   j.capangas.push(...baixar.filter((x) => x.tipo === 'capanga'));
@@ -202,7 +230,7 @@ const comprar: Mover = (c, idsBaixar: string[], idsDinheiro: string[], idsVender
 const explorar: Mover = (c) => {
   const { G, playerID, random } = c;
   if (!naAcao(c) || G.explorou) return INVALID_MOVE;
-  G.descarte.push(...G.mercado.filter((x) => x !== null));
+  descartarCartas(G, G.mercado.filter((x) => x !== null));
   G.mercado = Array(TAMANHO_MERCADO).fill(null);
   reporMercado(G, random);
   G.explorou = true;
@@ -232,15 +260,23 @@ const cacar: Mover = (c, posicao: number, idsPistas: string[], idsTrinca: string
   const trinca = escolher(j.mao, idsTrinca);
   if (!pistas || !trinca || pistas.some((x) => trinca.includes(x))) return INVALID_MOVE;
   // Cooperativo, Caçada implacável: a Trinca vale como pistas.
-  if (trinca.length && !(G.cooperativo && G.eventos && formaMao('trinca', trinca))) return INVALID_MOVE;
+  if (trinca.length && !(G.cooperativo && eventosLiberados(G) && formaMao('trinca', trinca))) return INVALID_MOVE;
   if (!podeCacar(G, j, posicao, pistas, trinca)) return INVALID_MOVE;
 
   j.mao = sem(j.mao, [...pistas, ...trinca]);
-  G.descarte.push(...pistas, ...trinca);
+  descartarCartas(G, [...pistas, ...trinca]);
   G.acoes--;
   if (trinca.length) anunciar(G, playerID, 'trinca');
   anotar(G, `${nomeJogador(G, playerID)} vai atrás de ${PROCURADOS[G.ativos[posicao]!.id].nome}.`);
-  G.cacada = { posicao, bonusCacador: 0, bonusProcurado: 0, anularAnexos: false, topo: [] };
+  G.cacada = { posicao, bonusCacador: 0, bonusProcurado: 0, anularAnexos: false, pistasExtras: false, topo: [] };
+  if (G.ativos[posicao]!.id === 'coveiro') {
+    const capanga = capangaDoCoveiro(G);
+    if (capanga) {
+      G.descarte = sem(G.descarte, [capanga]);
+      G.ativos[posicao]!.anexadas.push({ carta: capanga, vistaPor: [], revelada: true });
+      anotar(G, `Coveiro desenterra ${nomeCarta(capanga)}.`);
+    }
+  }
   if (!G.cooperativo) {
     for (const p of rivaisEmOrdem(G, playerID)) if (temMao(G, 'trinca', p)) G.pendencias.push({ tipo: 'emboscada', jogador: p });
   }
@@ -262,7 +298,17 @@ function revelarCacada(c: Contexto) {
     G.cacada!.topo = topo;
     G.deck.unshift(...random.Shuffle(topo));
   }
-  if (temEventoDeCacada(G, cacador)) G.pendencias.push({ tipo: 'cacadaRevelada', jogador: cacador });
+  if (alvo.id === 'noturna') {
+    const carta = comprarDoDeck(G, random);
+    if (carta) {
+      G.cacada!.topo = [carta];
+      descartarCartas(G, [carta]);
+      // Uma Pista encerra a caçada: não há mais o que jogar.
+      if (carta.tipo === 'pista') return resolverCacada(c);
+    }
+  }
+  const podeEnfrentarCarnical = alvo.id === 'carnical' && G.jogadores[cacador].mao.filter((x) => serveComo(x, 'pista')).length >= PISTAS_CARNICAL;
+  if (podeEnfrentarCarnical || temEventoDeCacada(G, cacador)) G.pendencias.push({ tipo: 'cacadaRevelada', jogador: cacador });
   else resolverCacada(c);
 }
 
@@ -287,23 +333,31 @@ function resolverCacada(c: Contexto) {
   const gastas = [...j.bens, ...j.capangas].filter((x) => r.perdidas.some((p) => p.id === x.id) || ehDinamite(x));
   j.bens = sem(j.bens, gastas);
   j.capangas = sem(j.capangas, gastas);
-  G.descarte.push(...gastas);
+  descartarCartas(G, gastas);
 
   const placar = `${r.totalCacador} a ${r.totalProcurado}`;
   if (!r.venceu) {
-    anotar(G, `${nomeJogador(G, cacador)} cai diante de ${nome} (${placar}).`);
+    anotar(G, `${nomeJogador(G, cacador)} cai diante de ${nome} (${placar}).${r.motivo ? ` ${r.motivo}` : ''}`);
     if (G.cooperativo) {
       // Todas as cartas foram reveladas: o procurado ataca.
       atacar(G, posicao, random);
-      if (acabou(G)) return;
+      if (acabou(G)) {
+        // Fim imediato: sem tempo para escolher, Espectral leva o prêmio de menor PF.
+        if (alvo.id === 'espectral' && j.premios.length) perderPremio(G, cacador, [...j.premios].sort((a, b) => PROCURADOS[a].pf - PROCURADOS[b].pf)[0]);
+        return;
+      }
     } else {
       // As cartas reveladas são trocadas por novas ocultas. Se ficassem, um procurado com cartas
       // altas (sobretudo Mabel) poderia se tornar invencível e a partida nunca terminaria.
+      // Vale também para os capangas que o Necromante acumulou.
       G.descarte.push(...anexadas);
       alvo.anexadas = anexarOcultas(G, alvo.id, random);
     }
-    if (j.premios.length) G.pendencias.push({ tipo: 'derrota', jogador: cacador });
-    else trocarPersonagem(G, cacador, random);
+    if (alvo.id === 'espectral' && j.premios.length > 1) G.pendencias.push({ tipo: 'perderPremio', jogador: cacador });
+    else {
+      if (alvo.id === 'espectral' && j.premios.length) perderPremio(G, cacador, j.premios[0]);
+      sofrerDerrota(G, cacador, random);
+    }
     return;
   }
 
@@ -312,8 +366,8 @@ function resolverCacada(c: Contexto) {
   G.cacados++;
   j.bens.push(...anexadas.filter((x) => x.tipo === 'bem'));
   j.mao.push(...anexadas.filter((x) => x.tipo === 'pista' || x.tipo === 'dinheiro'));
-  G.descarte.push(...anexadas.filter((x) => x.tipo === 'capanga'));
   G.ativos[posicao] = null;
+  descartarCartas(G, anexadas.filter((x) => x.tipo === 'capanga'));
   if (acabou(G)) return; // Fim imediato (ver endIf).
   revelarProcurado(G, posicao, random);
   verificarLimites(G, cacador);
@@ -324,9 +378,9 @@ function resolverCacada(c: Contexto) {
 /** Cooperativo: ataque bem-sucedido. O procurado vai para a Pilha de Caos e outro ocupa o lugar. */
 function atacar(G: EstadoWanted, posicao: number, random: Contexto['random']) {
   const alvo = G.ativos[posicao]!;
-  G.descarte.push(...alvo.anexadas.map((a) => a.carta));
   G.caos.push(alvo.id);
   G.ativos[posicao] = null;
+  descartarCartas(G, alvo.anexadas.map((a) => a.carta));
   anotar(G, `${PROCURADOS[alvo.id].nome} ataca a cidade! O caos aumenta.`);
   if (!acabou(G)) revelarProcurado(G, posicao, random);
 }
@@ -336,11 +390,11 @@ function atacar(G: EstadoWanted, posicao: number, random: Contexto['random']) {
 /** Descarta a mão de pôquer do jogador; null se ela não for válida. */
 function gastarMao(G: EstadoWanted, p: string, tipo: TipoEvento, ids: unknown): Carta[] | null {
   const j = G.jogadores[p];
-  const cartas = G.eventos ? escolher(j.mao, ids) : null;
+  const cartas = eventosLiberados(G) ? escolher(j.mao, ids) : null;
   if (!cartas || !formaMao(tipo, cartas)) return null;
   j.mao = sem(j.mao, cartas);
-  G.descarte.push(...cartas);
   anunciar(G, p, tipo);
+  descartarCartas(G, cartas);
   return cartas;
 }
 
@@ -368,7 +422,7 @@ const eventoQuadra: Mover = (c, ids: string[], posicao?: number) => {
     const fora = [...j.bens, ...j.capangas].filter((x) => x.nivel <= nivelDaMao(cartas));
     j.bens = sem(j.bens, fora);
     j.capangas = sem(j.capangas, fora);
-    G.descarte.push(...fora);
+    descartarCartas(G, fora);
     if (fora.length) anotar(G, `${nomeJogador(G, p)} perde ${fora.map(nomeCarta).join(', ')}.`);
   }
 };
@@ -453,6 +507,7 @@ const eventoNaCacada: Mover = (c, tipo: TipoEvento, ids: string[], indice?: numb
     G.cacada!.anularAnexos = true;
   } else if (tipo === 'fullHouse' && G.cooperativo) {
     if (!alvo.anexadas[indice ?? -1] || !gastarMao(G, playerID, tipo, ids)) return INVALID_MOVE;
+    // Direto para o descarte: o que é tirado do Necromante não volta para ele.
     G.descarte.push(...alvo.anexadas.splice(indice!, 1).map((a) => a.carta));
   } else return INVALID_MOVE;
 };
@@ -476,10 +531,44 @@ const avancoProcurado: Mover = (c, posicao: number, indice: number) => {
   avancar(c);
 };
 
+/** Passo 9: com prêmios, o jogador escolhe entre entregar um ou trocar de personagem. */
+function sofrerDerrota(G: EstadoWanted, p: string, random: Contexto['random']) {
+  if (G.jogadores[p].premios.length) G.pendencias.push({ tipo: 'derrota', jogador: p });
+  else trocarPersonagem(G, p, random);
+}
+
+/** O prêmio perdido sai da partida e continua contando como procurado caçado. */
+function perderPremio(G: EstadoWanted, p: string, premio: ProcuradoId) {
+  G.jogadores[p].premios = G.jogadores[p].premios.filter((x) => x !== premio);
+  anotar(G, `Espectral liberta ${PROCURADOS[premio].nome} dos prêmios de ${nomeJogador(G, p)}.`);
+}
+
+/** Espectral venceu: o jogador escolhe o prêmio perdido e depois resolve a derrota. */
+const entregarPremio: Mover = (c, premio: ProcuradoId) => {
+  const { G, playerID, random } = c;
+  if (!comPendencia(c, 'perderPremio') || !G.jogadores[playerID].premios.includes(premio)) return INVALID_MOVE;
+  perderPremio(G, playerID, premio);
+  G.pendencias.shift();
+  sofrerDerrota(G, playerID, random);
+};
+
+/** O Carniçal: descarta mais 2 pistas para poder vencê-lo. */
+const descartarPistas: Mover = (c, ids: string[]) => {
+  const { G, playerID } = c;
+  const j = G.jogadores[playerID];
+  const cartas = escolher(j.mao, ids);
+  if (!comPendencia(c, 'cacadaRevelada') || G.ativos[G.cacada!.posicao]!.id !== 'carnical' || G.cacada!.pistasExtras) return INVALID_MOVE;
+  if (cartas?.length !== PISTAS_CARNICAL || !podePagar(cartas, 'pista')) return INVALID_MOVE;
+  j.mao = sem(j.mao, cartas);
+  descartarCartas(G, cartas);
+  G.cacada!.pistasExtras = true;
+  anotar(G, `${nomeJogador(G, playerID)} descarta ${cartas.map(nomeCarta).join(' e ')} para enfrentar O Carniçal.`);
+};
+
 /** Derrota, opção B: perde mão e área de jogo e escolhe entre 2 novos personagens. */
 function trocarPersonagem(G: EstadoWanted, p: string, random: Contexto['random']) {
   const j = G.jogadores[p];
-  G.descarte.push(...j.mao, ...j.bens, ...j.capangas);
+  descartarCartas(G, [...j.mao, ...j.bens, ...j.capangas]);
   j.mao = [];
   j.bens = [];
   j.capangas = [];
@@ -514,7 +603,7 @@ const manterCapangas: Mover = (c, idsManter: string[], idsDinheiro: string[]) =>
   const dinheiro = escolher(j.mao, idsDinheiro);
   if (!manter || !dinheiro || !podePagar(dinheiro, 'dinheiro')) return INVALID_MOVE;
   if (valorDinheiro(dinheiro) < valorDinheiro(manter) || (!manter.length && dinheiro.length)) return INVALID_MOVE;
-  G.descarte.push(...dinheiro, ...sem(j.capangas, manter));
+  descartarCartas(G, [...dinheiro, ...sem(j.capangas, manter)]);
   j.mao = sem(j.mao, dinheiro);
   j.capangas = manter;
   G.pendencias.shift();
@@ -528,12 +617,12 @@ const descartar: Mover = (c, ids: string[]) => {
     const cartas = escolher(j.mao, ids);
     if (!cartas || j.mao.length - cartas.length !== LIMITE_MAO) return INVALID_MOVE;
     j.mao = sem(j.mao, cartas);
-    G.descarte.push(...cartas);
+    descartarCartas(G, cartas);
   } else if (comPendencia(c, 'descartarBens')) {
     const cartas = escolher(j.bens, ids);
     if (!cartas || bensNoLimite(sem(j.bens, cartas)) !== LIMITE_BENS || bensNoLimite(cartas) !== cartas.length) return INVALID_MOVE;
     j.bens = sem(j.bens, cartas);
-    G.descarte.push(...cartas);
+    descartarCartas(G, cartas);
   } else return INVALID_MOVE;
   G.pendencias.shift();
   avancar(c);
@@ -561,7 +650,7 @@ const encerrarAcoes: Mover = (c) => {
 
 // ---------- Preparação, visão do jogador e fim ----------
 
-function preparacao(numJogadores: number, { modo, ...opcoes }: Required<OpcoesJogo>, random: Contexto['random']): EstadoWanted {
+function preparacao(numJogadores: number, { modo, elenco, ...opcoes }: Required<OpcoesJogo>, random: Contexto['random']): EstadoWanted {
   const total = TOTAL_PROCURADOS[modo];
   const ids = Array.from({ length: numJogadores }, (_, i) => String(i));
   const primeiro = random.Die(numJogadores) - 1;
@@ -578,7 +667,7 @@ function preparacao(numJogadores: number, { modo, ...opcoes }: Required<OpcoesJo
     deck: random.Shuffle(criarDeck()),
     descarte: [],
     mercado: Array(TAMANHO_MERCADO).fill(null),
-    deckProcurados: random.Shuffle(Object.keys(PROCURADOS) as ProcuradoId[]).slice(0, total),
+    deckProcurados: random.Shuffle((Object.keys(PROCURADOS) as ProcuradoId[]).filter((id) => elenco === 'misto' || PROCURADOS[id].aberracao === (elenco === 'aberracoes'))).slice(0, total),
     ativos: [null, null, null],
     pilhaPersonagens: personagens,
     jogadores,
@@ -635,7 +724,7 @@ export function apurarFim(G: EstadoWanted): FimDeJogo | undefined {
 const segura = (move: Mover) => ({ move, client: false });
 
 export function criarJogo(opcoes: OpcoesJogo = {}, seed?: string | number): Game<EstadoWanted> {
-  const completas = { modo: 'padrao', cooperativo: false, dificuldade: 'normal', eventos: true, ...opcoes } as const;
+  const completas = { modo: 'padrao', elenco: 'comuns', cooperativo: false, dificuldade: 'normal', eventos: true, ...opcoes } as const;
   // Todos ficam ativos porque a Sorte Grande pode ser de outro jogador; cada jogada valida de quem é a vez.
   const activePlayers = { all: Stage.NULL };
   const ordem = (inverter: boolean) => ({
@@ -661,6 +750,8 @@ export function criarJogo(opcoes: OpcoesJogo = {}, seed?: string | number): Game
       cacar: segura(cacar),
       encerrarAcoes: segura(encerrarAcoes),
       resolverDerrota: segura(resolverDerrota),
+      entregarPremio: segura(entregarPremio),
+      descartarPistas: segura(descartarPistas),
       manterCapangas: segura(manterCapangas),
       descartar: segura(descartar),
       sorteGrande: segura(sorteGrande),
@@ -690,11 +781,12 @@ export function criarJogo(opcoes: OpcoesJogo = {}, seed?: string | number): Game
         turn: {
           order: ordem(false),
           activePlayers,
-          onBegin: ({ G, ctx }) => {
+          onBegin: ({ G, ctx, random }) => {
             G.acoes = 2;
             G.explorou = false;
             G.investigou = false;
             G.encerramento = 'nao';
+            pragas(G, ctx.currentPlayer, random);
             if (G.cooperativo) return;
             for (const p of rivaisEmOrdem(G, ctx.currentPlayer))
               if (temMao(G, 'fullHouse', p)) G.pendencias.push({ tipo: 'perdidoNoDeserto', jogador: p });

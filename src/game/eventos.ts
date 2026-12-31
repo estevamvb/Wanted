@@ -1,3 +1,4 @@
+import { emJogo } from './regras';
 import type { Carta, EstadoWanted, TipoEvento, TipoRecurso } from './tipos';
 
 export const NOME_MAO: Record<TipoEvento, string> = {
@@ -62,9 +63,13 @@ export const nivelDaMao = (cs: Carta[]) => Math.max(...cs.map((c) => c.nivel));
 // Cartas que fazem menos falta são gastas primeiro.
 const PRIORIDADE: Record<TipoRecurso, number> = { capanga: 0, bem: 1, dinheiro: 2, pista: 3 };
 
-/** Sugestões de mãos do tipo pedido (uma por nível ou naipe, gastando as cartas menos úteis). */
-export function combinacoes(tipo: TipoEvento, mao: Carta[]): Carta[][] {
-  const unicas = [...new Map(mao.map((c) => [`${c.tipo}${c.nivel}`, c])).values()].sort((a, b) => PRIORIDADE[a.tipo] - PRIORIDADE[b.tipo]);
+/**
+ * Sugestões de mãos do tipo pedido (uma por nível ou naipe, gastando as cartas menos úteis).
+ * `pouparCapangas` serve para caçar o Necromante, que fica com os capangas descartados.
+ */
+export function combinacoes(tipo: TipoEvento, mao: Carta[], pouparCapangas = false): Carta[][] {
+  const peso = (c: Carta) => (pouparCapangas && c.tipo === 'capanga' ? 9 : PRIORIDADE[c.tipo]);
+  const unicas = [...new Map(mao.map((c) => [`${c.tipo}${c.nivel}`, c])).values()].sort((a, b) => peso(a) - peso(b));
   const porNivel = (n: number) => unicas.filter((c) => c.nivel === n);
   const niveis = Array.from({ length: 10 }, (_, i) => 10 - i);
   const iguais = (q: number) => niveis.map((n) => porNivel(n)).filter((cs) => cs.length >= q).map((cs) => cs.slice(0, q));
@@ -84,5 +89,8 @@ export function combinacoes(tipo: TipoEvento, mao: Carta[]): Carta[][] {
   }
 }
 
+/** Eventos valem nesta partida e A Sombra do Pântano não está em jogo. */
+export const eventosLiberados = (G: EstadoWanted) => G.eventos && !emJogo(G, 'sombra');
+
 export const temMao = (G: EstadoWanted, tipo: TipoEvento, jogador: string) =>
-  G.eventos && combinacoes(tipo, G.jogadores[jogador].mao).length > 0;
+  eventosLiberados(G) && combinacoes(tipo, G.jogadores[jogador].mao).length > 0;

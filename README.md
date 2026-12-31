@@ -1,6 +1,6 @@
 # Wanted! (versão web)
 
-Protótipo web do jogo de cartas Wanted!, com TypeScript, Vite, React e boardgame.io. Roda inteiro no navegador, sem servidor. Tem modo competitivo (2 a 4 jogadores), modo cooperativo (1 a 4) e eventos de pôquer.
+Protótipo web do jogo de cartas Wanted!, com TypeScript, Vite, React e boardgame.io. Roda inteiro no navegador, sem servidor. Tem modo competitivo (2 a 4 jogadores), modo cooperativo (1 a 4), eventos de pôquer e as 12 Aberrações do modo Weird West.
 
 ## Comandos
 
@@ -9,7 +9,7 @@ Protótipo web do jogo de cartas Wanted!, com TypeScript, Vite, React e boardgam
 | `npm install` | Instala as dependências |
 | `npm run dev` | Abre o jogo em modo de desenvolvimento |
 | `npm test` | Roda os testes das regras e de partidas completas |
-| `npm run simular -- 300 3 normal` | Simula 300 partidas de 3 bots. O último valor pode ser `competitivo`, `zero` (sem eventos), `facil`, `normal` ou `dificil` |
+| `npm run simular -- 300 3 normal misto` | Simula 300 partidas de 3 bots. O modo pode ser `competitivo`, `zero` (sem eventos), `facil`, `normal` ou `dificil`; o elenco, `comuns`, `aberracoes` ou `misto` |
 | `npm run build` | Gera a página estática em `dist/` |
 
 ## Estrutura

@@ -1,8 +1,8 @@
 import type { Ctx } from 'boardgame.io';
 import { PROCURADOS, criarDeck, ehArma, ehCavalo, serveComo } from './cartas';
-import { combinacoes, nivelDaMao } from './eventos';
+import { combinacoes, eventosLiberados, nivelDaMao } from './eventos';
 import {
-  LIMITE_BENS, LIMITE_MAO, bensNoLimite, calcularCacada, custoCarta, limitePreparar, soma, valorPistas,
+  LIMITE_BENS, LIMITE_MAO, PISTAS_CARNICAL, bensNoLimite, calcularCacada, capangaDoCoveiro, custoCarta, limitePreparar, soma, valorPistas,
 } from './regras';
 import type { Carta, EstadoWanted, Jogador, ProcuradoAtivo } from './tipos';
 
@@ -28,18 +28,21 @@ export function menorPagamento(cartas: Carta[], alvo: number, valor: (c: Carta) 
 }
 
 /** Chance estimada de vitória, sorteando valores para as cartas que o bot não viu. */
-export function chanceDeVitoria(j: Jogador, alvo: ProcuradoAtivo, rnd: () => number, bens = j.bens, capangas = j.capangas, bonusCacador = 0, bonusProcurado = 0): number {
+export function chanceDeVitoria(j: Jogador, alvo: ProcuradoAtivo, rnd: () => number, bens = j.bens, capangas = j.capangas, bonusCacador = 0, bonusProcurado = 0, extra?: Carta): number {
   let vitorias = 0;
   for (let i = 0; i < AMOSTRAS; i++) {
     const r = calcularCacada({
-      personagem: j.personagem!, premios: j.premios, bens, capangas, procurado: alvo.id, bonusCacador, bonusProcurado,
-      anexadas: alvo.anexadas.map((a) => (a.carta.nivel ? a.carta : sortear(DECK, rnd))),
+      personagem: j.personagem!, premios: j.premios, bens, capangas, procurado: alvo.id, bonusCacador, bonusProcurado, pistasExtras: true,
+      anexadas: [...alvo.anexadas.map((a) => (a.carta.nivel ? a.carta : sortear(DECK, rnd))), ...(extra ? [extra] : [])],
       topo: [sortear(DECK, rnd), sortear(DECK, rnd), sortear(DECK, rnd)],
     });
     if (r.venceu) vitorias++;
   }
   return vitorias / AMOSTRAS;
 }
+
+/** Capanga que o Coveiro trará do descarte se for caçado agora. */
+const reforco = (G: EstadoWanted, a: ProcuradoAtivo) => (a.id === 'coveiro' ? capangaDoCoveiro(G) : undefined);
 
 const ativosDe = (G: EstadoWanted) => G.ativos.flatMap((a, posicao) => (a ? [{ a, posicao }] : []));
 
@@ -62,7 +65,7 @@ function melhorCompra(G: EstadoWanted, j: Jogador, rnd: () => number): { jogada:
   const dinheiro = j.mao.filter((c) => serveComo(c, 'dinheiro'));
   const caixa = soma(dinheiro.map((c) => c.nivel));
   const forca = (bens: Carta[], capangas: Carta[]) =>
-    ativosDe(G).reduce((t, { a }) => t + chanceDeVitoria(j, a, rnd, bens, capangas) * PROCURADOS[a.id].pf, 0) * 6
+    ativosDe(G).reduce((t, { a }) => t + chanceDeVitoria(j, a, rnd, bens, capangas, 0, 0, reforco(G, a)) * PROCURADOS[a.id].pf, 0) * 6
     + soma(bens.map((b) => b.nivel)) + soma(capangas.map((c) => c.nivel)) * 0.6;
   const candidatas = subconjuntos(baixaveis)
     .filter((s) => s.length && soma(s.map((c) => custoCarta(c, j.personagem))) <= caixa)
@@ -92,11 +95,11 @@ function manterMelhoresBens(bens: Carta[]): Carta[] {
 }
 
 /** Maior par que sobra na mão depois de pagar as pistas. */
-const melhorPar = (G: EstadoWanted, mao: Carta[]) => (G.eventos ? (combinacoes('par', mao)[0]?.[0].nivel ?? 0) : 0);
+const melhorPar = (G: EstadoWanted, mao: Carta[]) => (eventosLiberados(G) ? (combinacoes('par', mao)[0]?.[0].nivel ?? 0) : 0);
 
 /** Eventos do próprio turno, jogados só quando compensam as cartas gastas. */
 function eventoDoTurno(G: EstadoWanted, id: string): Jogada | null {
-  if (!G.eventos) return null;
+  if (!eventosLiberados(G)) return null;
   const j = G.jogadores[id];
   const ids = (cs: Carta[]) => cs.map((c) => c.id);
   const rivais = G.ordem.filter((p) => p !== id).map((p) => ({ p, r: G.jogadores[p] }));
@@ -126,7 +129,7 @@ function eventoDoTurno(G: EstadoWanted, id: string): Jogada | null {
 
 /** Straight como dinheiro: compra o que der com as cartas que não estão na sequência. */
 function compraComSequencia(G: EstadoWanted, j: Jogador): Jogada | null {
-  if (!G.eventos) return null;
+  if (!eventosLiberados(G)) return null;
   for (const seq of combinacoes('straight', j.mao)) {
     const verba = soma(seq.map((c) => c.nivel));
     const livres = j.mao.filter((c) => !seq.includes(c) && (c.tipo === 'bem' || (c.tipo === 'capanga' && c.nivel > 1)));
@@ -149,14 +152,16 @@ function agir(G: EstadoWanted, ctx: Ctx, id: string, rnd: () => number): Jogada 
   const restantes = G.totalProcurados - G.cacados - G.caos.length;
   const rodada = ctx.turn / ctx.numPlayers;
   const corteBase = G.cooperativo ? 0.6 : restantes <= 2 ? 0.55 : 0.7;
-  const corte = Math.max(0, corteBase - 0.04 * Math.max(0, rodada - 20));
+  // Só resta o Necromante: esperar o deixa mais forte, e uma derrota o faz perder os capangas acumulados.
+  const soNecromante = !G.cooperativo && ativosDe(G).every(({ a }) => a.id === 'necromante');
+  const corte = Math.max(0, corteBase - (soNecromante ? 0.08 * Math.max(0, rodada - 8) : 0.04 * Math.max(0, rodada - 20)));
 
   let caca: { jogada: Jogada; valor: number } | null = null;
   let duvida: Jogada | null = null;
   for (const { a, posicao } of ativosDe(G)) {
     let pago = menorPagamento(pistas, PROCURADOS[a.id].pistas, valorPista);
     let trinca: Carta[] = [];
-    if (!pago && G.cooperativo && G.eventos) {
+    if (!pago && G.cooperativo && eventosLiberados(G)) {
       for (const t of combinacoes('trinca', j.mao)) {
         pago = menorPagamento(pistas.filter((c) => !t.includes(c)), PROCURADOS[a.id].pistas - valorPistas(t, j.personagem), valorPista);
         if (pago) { trinca = t; break; }
@@ -164,7 +169,9 @@ function agir(G: EstadoWanted, ctx: Ctx, id: string, rnd: () => number): Jogada 
     }
     if (!pago) continue;
     const gastas = [...pago, ...trinca];
-    const chance = chanceDeVitoria(j, a, rnd, j.bens, j.capangas, melhorPar(G, j.mao.filter((c) => !gastas.includes(c))));
+    // O Carniçal exige mais 2 pistas durante a caçada.
+    if (a.id === 'carnical' && pistas.filter((c) => !gastas.includes(c)).length < PISTAS_CARNICAL) continue;
+    const chance = chanceDeVitoria(j, a, rnd, j.bens, j.capangas, melhorPar(G, j.mao.filter((c) => !gastas.includes(c))), 0, reforco(G, a));
     const valor = chance * PROCURADOS[a.id].pf;
     if (chance >= corte && valor > (caca?.valor ?? -1)) caca = { valor, jogada: { move: 'cacar', args: [posicao, pago.map((c) => c.id), trinca.map((c) => c.id)] } };
     const oculta = a.anexadas.findIndex((x) => !x.carta.nivel);
@@ -202,11 +209,25 @@ function decidirNaCacada(G: EstadoWanted, j: Jogador): Jogada {
     personagem: j.personagem!, premios: j.premios, bens: j.bens, capangas: j.capangas, procurado: alvo.id, anexadas, topo, ...bonus, ...extra,
   });
   const concluir: Jogada = { move: 'concluirCacada', args: [] };
-  if (calcular().venceu) return concluir;
+  if (alvo.id === 'carnical' && !bonus.pistasExtras) {
+    const pagas = j.mao.filter((c) => serveComo(c, 'pista')).sort((a, b) => a.nivel - b.nivel).slice(0, PISTAS_CARNICAL);
+    if (pagas.length < PISTAS_CARNICAL) return concluir;
+    // Só paga se, com as cartas que sobram, der para vencer.
+    const depois = { ...j, mao: j.mao.filter((c) => !pagas.includes(c)) };
+    const vale = calcular({ pistasExtras: true }).venceu
+      || decidirNaCacada({ ...G, cacada: { ...G.cacada!, pistasExtras: true } }, depois).move !== 'concluirCacada';
+    return vale ? { move: 'descartarPistas', args: [pagas.map((c) => c.id)] } : concluir;
+  }
+  if (calcular().venceu || !eventosLiberados(G)) return concluir;
   const ids = (cs: Carta[]) => cs.map((c) => c.id);
-  const pares = combinacoes('par', j.mao);
-  const vence = (n: number) => calcular({ bonusCacador: bonus.bonusCacador + n }).venceu;
-  const suficiente = pares.filter((p) => vence(p[0].nivel)).at(-1);
+  const necromante = alvo.id === 'necromante';
+  const pares = combinacoes('par', j.mao, necromante);
+  // O Necromante fica com os capangas gastos no evento.
+  const vence = (ps: Carta[][]) => calcular({
+    bonusCacador: bonus.bonusCacador + soma(ps.map((p) => p[0].nivel)),
+    anexadas: necromante ? [...anexadas, ...ps.flat().filter((c) => c.tipo === 'capanga')] : anexadas,
+  }).venceu;
+  const suficiente = pares.filter((p) => vence([p])).at(-1);
   if (suficiente) return { move: 'eventoNaCacada', args: ['par', ids(suficiente)] };
   const plano = combinacoes('straightFlush', j.mao)[0];
   if (plano && !bonus.anularAnexos && calcular({ anularAnexos: true }).venceu) return { move: 'eventoNaCacada', args: ['straightFlush', ids(plano)] };
@@ -215,7 +236,7 @@ function decidirNaCacada(G: EstadoWanted, j: Jogador): Jogada {
     const indice = anexadas.findIndex((_, i) => calcular({ anexadas: anexadas.filter((__, k) => k !== i) }).venceu);
     if (indice >= 0) return { move: 'eventoNaCacada', args: ['fullHouse', ids(cheia), indice] };
   }
-  if (pares.length > 1 && vence(soma(pares.map((p) => p[0].nivel)))) return { move: 'eventoNaCacada', args: ['par', ids(pares[0])] };
+  if (pares.length > 1 && vence(pares)) return { move: 'eventoNaCacada', args: ['par', ids(pares[0])] };
   return concluir;
 }
 
@@ -260,6 +281,7 @@ export function decidir(G: EstadoWanted, ctx: Ctx, id: string, rnd: () => number
           || (x.ocultas.length === 1 ? PROCURADOS[x.a.id].pf - PROCURADOS[y.a.id].pf : y.ocultas.length - x.ocultas.length));
       return { move: 'avancoProcurado', args: [opcoes[0].posicao, opcoes[0].ocultas[0]] };
     }
+    case 'perderPremio': return { move: 'entregarPremio', args: [[...j.premios].sort((a, b) => PROCURADOS[a].pf - PROCURADOS[b].pf)[0]] };
     case 'reuniao': return { move: 'encerrarReuniao', args: [] };
     case 'descartarBens': {
       const ficam = manterMelhoresBens(j.bens);

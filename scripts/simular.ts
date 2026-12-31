@@ -1,12 +1,13 @@
 import { PROCURADOS } from '../src/game/cartas';
-import type { Dificuldade, OpcoesJogo } from '../src/game/tipos';
+import type { Dificuldade, Elenco, OpcoesJogo } from '../src/game/tipos';
 import { jogarPartida } from './partida';
 
-// Uso: npm run simular -- <partidas> <jogadores> [competitivo | zero | facil | normal | dificil]
+// Uso: npm run simular -- <partidas> <jogadores> [competitivo | zero | facil | normal | dificil] [comuns | aberracoes | misto]
 const partidas = Number(process.argv[2] ?? 200);
 const jogadores = process.argv[3] ? [Number(process.argv[3])] : [2, 3, 4];
 const modo = process.argv[4] ?? 'competitivo';
-const opcoes: OpcoesJogo = modo === 'competitivo' ? {} : modo === 'zero' ? { eventos: false } : { cooperativo: true, dificuldade: modo as Dificuldade };
+const elenco = (process.argv[5] ?? 'comuns') as Elenco;
+const opcoes: OpcoesJogo = { elenco, ...(modo === 'competitivo' ? {} : modo === 'zero' ? { eventos: false } : { cooperativo: true, dificuldade: modo as Dificuldade }) };
 const pct = (a: number, b: number) => (b ? `${((100 * a) / b).toFixed(0)}%` : '-');
 
 for (const n of jogadores) {
@@ -36,7 +37,7 @@ for (const n of jogadores) {
     }
   }
   rodadas.sort((a, b) => a - b);
-  console.log(`\n== ${modo}, ${n} jogador(es): ${terminadas}/${partidas} partidas concluídas`);
+  console.log(`\n== ${modo}, ${elenco}, ${n} jogador(es): ${terminadas}/${partidas} partidas concluídas`);
   console.log(`Rodadas (mediana / p90): ${rodadas[rodadas.length >> 1]?.toFixed(1)} / ${rodadas[Math.floor(rodadas.length * 0.9)]?.toFixed(1)}`);
   if (opcoes.cooperativo) {
     console.log(`Vitórias do grupo: ${pct(grupo, terminadas)} (contagem literal do manual: ${pct(literal, terminadas)})  Médias: pacificação ${(pacificacao / terminadas).toFixed(1)}, caos ${(caos / terminadas).toFixed(1)}`);

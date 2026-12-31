@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Dificuldade, ModoPartida } from '../game/tipos';
+import type { Dificuldade, Elenco, ModoPartida } from '../game/tipos';
 import { Ajuda } from './Ajuda';
 import { imagemCapa } from './Cartas';
 import { Mesa } from './Mesa';
@@ -19,6 +19,11 @@ const DIFICULDADES: { id: Dificuldade; nome: string; texto: string }[] = [
 const TIPOS = [
   { id: false, nome: 'Competitivo', texto: 'mais fama vence' },
   { id: true, nome: 'Cooperativo', texto: 'solo ou em grupo' },
+];
+const ELENCOS: { id: Elenco; nome: string; texto: string }[] = [
+  { id: 'comuns', nome: 'Comuns', texto: 'bom para começar' },
+  { id: 'aberracoes', nome: 'Weird West', texto: 'só Aberrações' },
+  { id: 'misto', nome: 'Misto', texto: 'os 24 no sorteio' },
 ];
 const EVENTOS = [
   { id: true, nome: 'Com eventos', texto: 'mãos de pôquer' },
@@ -58,6 +63,7 @@ export function App() {
   const [cooperativo, setCooperativo] = useState(false);
   const [dificuldade, setDificuldade] = useState<Dificuldade>('normal');
   const [eventos, setEventos] = useState(true);
+  const [elenco, setElenco] = useState<Elenco>('comuns');
   const [partida, setPartida] = useState<{ n: number; config: Configuracao } | null>(null);
   const [ajuda, setAjuda] = useState(false);
 
@@ -81,13 +87,14 @@ export function App() {
         <Opcoes titulo="Jogadores neste aparelho" valores={[1, 2, 3, 4]} valor={humanos} mudar={mudarHumanos} />
         <Opcoes titulo="Bots" valores={opcoesBots} valor={bots} mudar={setBots} />
         {cooperativo && <Escolha titulo="Dificuldade" itens={DIFICULDADES} valor={dificuldade} mudar={setDificuldade} />}
+        <Escolha titulo="Procurados" itens={ELENCOS} valor={elenco} mudar={setElenco} />
         <Escolha titulo="Eventos" itens={EVENTOS} valor={eventos} mudar={setEventos} />
         <Escolha titulo="Duração" itens={MODOS} valor={modo} mudar={setModo} />
         <div className="linha">
-          <button type="button" className="principal" onClick={() => setPartida({ n: Date.now(), config: { humanos, bots, opcoes: { modo, cooperativo, dificuldade, eventos } } })}>Começar a caçada</button>
+          <button type="button" className="principal" onClick={() => setPartida({ n: Date.now(), config: { humanos, bots, opcoes: { modo, elenco, cooperativo, dificuldade, eventos } } })}>Começar a caçada</button>
           <button type="button" onClick={() => setAjuda(true)}>Como jogar</button>
         </div>
-        <p className="nota">Protótipo da versão 1 das regras.</p>
+        <p className="nota">Protótipo da versão 2.0 das regras.</p>
       </section>
       {ajuda && <Ajuda fechar={() => setAjuda(false)} />}
     </main>

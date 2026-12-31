@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { menorPagamento } from '../game/bot';
-import { NOME_MAO, combinacoes } from '../game/eventos';
-import { PERSONAGENS, PROCURADOS, nomeCarta, serveComo } from '../game/cartas';
+import { NOME_MAO, combinacoes, eventosLiberados } from '../game/eventos';
+import { PERSONAGENS, PROCURADOS, chavesDe, nomeCarta, serveComo } from '../game/cartas';
 import {
-  LIMITE_BENS, LIMITE_MAO, bensNoLimite, placarGrupo, calcularCacada, custoCarta, limitePreparar, nivelPersonagem, soma, totalPF,
+  LIMITE_BENS, LIMITE_MAO, bensNoLimite, PISTAS_CARNICAL, placarGrupo, calcularCacada, capangaDoCoveiro, custoCarta, emJogo, limitePreparar, nivelPersonagem, soma, totalPF,
   valorDinheiro, valorPistas,
 } from '../game/regras';
 import type { Carta, EstadoWanted, Jogador, ResultadoCacada } from '../game/tipos';
@@ -99,6 +99,7 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
                   <h3>{PROCURADOS[a.id].nome}</h3>
                   <p className="dados">Nível {PROCURADOS[a.id].nivel} · {PROCURADOS[a.id].pf} PF · {PROCURADOS[a.id].pistas} em pistas</p>
                   <p className="efeito">{PROCURADOS[a.id].efeito}</p>
+                  {chavesDe(a.id).map((k) => <p key={k.nome} className="efeito"><b>{k.nome}:</b> {k.texto}.</p>)}
                   <div className="ocultas">
                     {a.anexadas.map((x, k) => {
                       const vista = x.carta.nivel > 0;
@@ -207,6 +208,16 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
           </div>
         </Janela>
       )}
+      {pendencia === 'perderPremio' && !cacada && !passarPara && (
+        <Janela key="premio" titulo="Espectral leva um prêmio">
+          <p>Escolha qual dos seus prêmios será perdido. Depois, você ainda decide como lidar com a derrota.</p>
+          <div className="escolha">
+            {eu.premios.map((p) => (
+              <div key={p}><CartaProcurado id={p} onClick={() => fazer('entregarPremio', p)} /><p>−{PROCURADOS[p].pf} PF</p></div>
+            ))}
+          </div>
+        </Janela>
+      )}
       {pendencia === 'derrota' && !cacada && !passarPara && (
         <Janela key="derrota" titulo="Seu caçador foi derrotado">
           <p>Entregue um prêmio para sobreviver e continuar o turno:</p>
@@ -303,18 +314,25 @@ function Acoes({ G, eu, naMao, vender, noMercado, alvo, fazer, abrirEventos }: {
     PROCURADOS[ativo.id].pistas, (c) => valorPistas([c], eu.personagem),
   );
   // Straight: a soma da sequência vale como dinheiro. Só aparece quando paga o que está marcado.
-  const sequencia = G.eventos && baixar.length
+  const sequencia = eventosLiberados(G) && baixar.length
     ? combinacoes('straight', eu.mao.filter((c) => !baixar.includes(c))).filter((m) => valorDinheiro(m) >= falta).at(-1) : undefined;
   // Trinca no cooperativo: vale como pistas, completada com pistas comuns se for preciso.
-  const implacavel = ativo && G.eventos && G.cooperativo ? combinacoes('trinca', eu.mao).map((trinca) => ({
+  const implacavel = ativo && eventosLiberados(G) && G.cooperativo ? combinacoes('trinca', eu.mao).map((trinca) => ({
     trinca,
     resto: menorPagamento(eu.mao.filter((c) => serveComo(c, 'pista') && !trinca.includes(c)),
       PROCURADOS[ativo.id].pistas - valorPistas(trinca, eu.personagem), (c) => valorPistas([c], eu.personagem)),
   })).find((x) => x.resto) : undefined;
+  const reforco = ativo?.id === 'coveiro' ? capangaDoCoveiro(G) : undefined;
   const previsao = ativo && eu.personagem && calcularCacada({
     personagem: eu.personagem, premios: eu.premios, bens: eu.bens, capangas: eu.capangas, procurado: ativo.id,
-    anexadas: ativo.anexadas.map((a) => a.carta).filter((c) => c.nivel), topo: [],
+    anexadas: [...ativo.anexadas.map((a) => a.carta).filter((c) => c.nivel), ...(reforco ? [reforco] : [])], topo: [],
   });
+  const alerta = ativo && ({
+    ezekiel: 'mais até 15 do efeito',
+    noturna: 'uma Pista no topo do deck dá a vitória a ela',
+    carnical: `guarde mais ${PISTAS_CARNICAL} Pistas para descartar na caçada`,
+    coveiro: reforco && `já com o ${nomeCarta(reforco)} do descarte`,
+  } as Record<string, string | undefined>)[ativo.id];
   const incognitas = ativo?.anexadas.filter((a) => !a.carta.nivel).length ?? 0;
 
   return (
@@ -322,7 +340,7 @@ function Acoes({ G, eu, naMao, vender, noMercado, alvo, fazer, abrirEventos }: {
       <p className="aviso">
         <b>{s(G.acoes, 'ação', 'ações')}</b>
         {previsao
-          ? ` · Previsão: você ${previsao.totalCacador} × ${previsao.totalProcurado}${incognitas ? ` + ${s(incognitas, 'carta oculta', 'cartas ocultas')}` : ''}${ativo.id === 'ezekiel' ? ' + até 15 do efeito' : ''}`
+          ? ` · Previsão: você ${previsao.totalCacador} × ${previsao.totalProcurado}${incognitas ? ` + ${s(incognitas, 'carta oculta', 'cartas ocultas')}` : ''}${alerta ? `; ${alerta}` : ''}`
           : ' · Marque cartas do mercado, da mão ou um procurado.'}
       </p>
       <button type="button" disabled={!noMercado.length || somaMercado > limite} onClick={() => fazer('preparar', noMercado)}>
@@ -355,7 +373,7 @@ function Acoes({ G, eu, naMao, vender, noMercado, alvo, fazer, abrirEventos }: {
       )}
       {G.eventos && (
         <button type="button" className={abrirEventos ? 'evento' : ''} disabled={!abrirEventos} onClick={abrirEventos}>
-          Eventos<small>{abrirEventos ? 'você tem uma mão pronta' : 'sem mão para jogar agora'}</small>
+          Eventos<small>{abrirEventos ? 'você tem uma mão pronta' : emJogo(G, 'sombra') ? 'bloqueados pela Sombra' : 'sem mão para jogar agora'}</small>
         </button>
       )}
       <button type="button" onClick={() => fazer('encerrarAcoes')}>Passar</button>
@@ -382,10 +400,11 @@ function Resultado({ r, nome, ataque, fechar }: { r: ResultadoCacada; nome: stri
         {lado(nome, r.linhasCacador, r.totalCacador)}
         {lado(PROCURADOS[r.procurado].nome, r.linhasProcurado, r.totalProcurado)}
       </div>
+      {r.motivo && <p><b>{r.motivo}</b></p>}
       {ataque && !r.venceu && <p><b>Com todas as cartas reveladas, o procurado atacou a cidade.</b> Ele foi para a Pilha de Caos.</p>}
       <p>Cartas anexadas ao procurado:</p>
       <div className="ocultas">{r.anexadas.map((c) => <CartaJogo key={c.id} carta={c} tamanho="p" />)}</div>
-      {r.topo.length > 0 && <><p>Reveladas do deck por Ezekiel:</p><div className="ocultas">{r.topo.map((c) => <CartaJogo key={c.id} carta={c} tamanho="p" />)}</div></>}
+      {r.topo.length > 0 && <><p>{r.procurado === 'noturna' ? 'Revelada do deck por Noturna:' : 'Reveladas do deck por Ezekiel:'}</p><div className="ocultas">{r.topo.map((c) => <CartaJogo key={c.id} carta={c} tamanho="p" />)}</div></>}
       {r.perdidas.length > 0 && <p>Efeito do procurado descartou: {r.perdidas.map(nomeCarta).join(', ')}.</p>}
       {r.linhasCacador.some((l) => l.rotulo.startsWith('Dinamite')) && <p>A Dinamite explodiu e foi descartada.</p>}
       <button type="button" className="principal" autoFocus onClick={fechar}>Continuar</button>

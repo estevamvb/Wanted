@@ -41,21 +41,25 @@ export interface EntradaCacada {
   capangas: Carta[];
   procurado: ProcuradoId;
   anexadas: Carta[];
-  /** 3 cartas do topo do deck; usadas apenas por Ezekiel. */
+  /** Cartas do topo do deck: 3 para Ezekiel, 1 para Noturna. */
   topo?: Carta[];
   bonusCacador?: number;
   bonusProcurado?: number;
   anularAnexos?: boolean;
+  pistasExtras?: boolean;
 }
+
+export const PISTAS_CARNICAL = 2;
 
 /** Passos 5 a 7 da caçada: efeitos do procurado, efeitos do jogador e comparação. */
 export function calcularCacada(e: EntradaCacada): CalculoCacada {
   const alvo = PROCURADOS[e.procurado];
-  const linhasP: Linha[] = [{ rotulo: `Nível de ${alvo.nome}`, valor: alvo.nivel }];
+  const linhasP: Linha[] = [{ rotulo: `Nível de ${alvo.nome}`, valor: e.procurado === 'chama' ? 30 : alvo.nivel }];
   const linhasC: Linha[] = [
     { rotulo: `Nível de ${PERSONAGENS[e.personagem].nome}`, valor: nivelPersonagem(e.personagem, e.premios) },
   ];
   const perdidas: Carta[] = [];
+  let motivo: string | undefined;
   const quantos = (f: (c: Carta) => boolean) => e.anexadas.filter(f).length;
   const bonusP = (rotulo: string, valor: number) => { if (valor) linhasP.push({ rotulo, valor }); };
 
@@ -74,14 +78,22 @@ export function calcularCacada(e: EntradaCacada): CalculoCacada {
       if (alvos.length) perdidas.push(maior(alvos));
       break;
     }
+    case 'gemeas': perdidas.push(...e.capangas); break;
+    case 'espantalho': bonusP('Pistas e dinheiro anexados', soma(e.anexadas.filter((c) => c.tipo === 'pista' || c.tipo === 'dinheiro').map((c) => c.nivel))); break;
+    case 'noturna': if (e.topo?.[0]?.tipo === 'pista') motivo = 'A carta do topo do deck era uma Pista: Noturna vence imediatamente.'; break;
+    case 'carnical': if (!e.pistasExtras) motivo = `Sem descartar mais ${PISTAS_CARNICAL} Pistas, O Carniçal não pode ser vencido.`; break;
   }
-  for (const c of e.anexadas) if (c.tipo === 'bem' || c.tipo === 'capanga') linhasP.push({ rotulo: nomeCarta(c), valor: e.anularAnexos ? 0 : c.nivel });
+  for (const c of e.anexadas) {
+    if (c.tipo !== 'bem' && c.tipo !== 'capanga') continue;
+    const zerada = e.anularAnexos || (c.tipo === 'bem' ? alvo.desarmado : alvo.solitario);
+    linhasP.push({ rotulo: nomeCarta(c), valor: zerada ? 0 : c.nivel });
+  }
   bonusP('Emboscada!', e.bonusProcurado ?? 0);
 
   const fica = (c: Carta) => !perdidas.some((p) => p.id === c.id);
   const bens = e.bens.filter(fica);
   const capangas = e.capangas.filter(fica);
-  for (const b of bens) linhasC.push({ rotulo: nomeCarta(b), valor: b.nivel });
+  for (const b of bens) linhasC.push({ rotulo: nomeCarta(b), valor: e.procurado === 'homem-fera' && ehArma(b) ? 0 : b.nivel });
   for (const c of capangas) linhasC.push({ rotulo: nomeCarta(c), valor: e.procurado === 'mabel' ? 0 : c.nivel });
 
   const bonusC = (valor: number) => {
@@ -100,8 +112,29 @@ export function calcularCacada(e: EntradaCacada): CalculoCacada {
   const totalCacador = soma(linhasC.map((l) => l.valor));
   const totalProcurado = soma(linhasP.map((l) => l.valor));
   // Empate: vitória do procurado.
-  return { linhasCacador: linhasC, linhasProcurado: linhasP, totalCacador, totalProcurado, perdidas, venceu: totalCacador > totalProcurado };
+  return { linhasCacador: linhasC, linhasProcurado: linhasP, totalCacador, totalProcurado, perdidas, motivo, venceu: !motivo && totalCacador > totalProcurado };
 }
+
+/** O procurado está entre os ativos (revelado e ainda não vencido). */
+export const emJogo = (G: EstadoWanted, id: ProcuradoId) => G.ativos.some((a) => a?.id === id);
+
+/**
+ * Carta de menor nível entre as que estão em jogo: Mercado e áreas de jogo. As anexadas aos procurados
+ * não entram. No empate, sai a do Mercado; depois, a do jogador da vez e dos seguintes.
+ */
+export function menorEmJogo(G: EstadoWanted, tipo: 'bem' | 'capanga', daVez: string): { carta: Carta; dono: string | null } | null {
+  const i = G.ordem.indexOf(daVez);
+  const fila = [...G.ordem.slice(i), ...G.ordem.slice(0, i)];
+  const todas = [
+    ...G.mercado.flatMap((carta) => (carta?.tipo === tipo ? [{ carta, dono: null }] : [])),
+    ...fila.flatMap((dono) => G.jogadores[dono][tipo === 'bem' ? 'bens' : 'capangas'].map((carta) => ({ carta, dono }))),
+  ];
+  return todas.reduce<(typeof todas)[number] | null>((m, x) => (!m || x.carta.nivel < m.carta.nivel ? x : m), null);
+}
+
+/** Capanga que o Coveiro busca no descarte. */
+export const capangaDoCoveiro = (G: EstadoWanted): Carta | undefined =>
+  G.descarte.filter((c) => c.tipo === 'capanga').sort((a, b) => b.nivel - a.nivel)[0];
 
 /** Quem recebe a Sorte Grande: menor PF; no empate, o jogador da vez ou o próximo em sentido horário. */
 export function jogadorSorteGrande(G: EstadoWanted, atual: string): string {

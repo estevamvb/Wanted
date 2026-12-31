@@ -12,7 +12,12 @@ export type ProcuradoId =
   | 'jeremiah' | 'daisy' | 'lobo-branco'
   | 'ezekiel' | 'nina' | 'harlan'
   | 'clint' | 'mabel' | 'boone'
-  | 'roscoe' | 'cassidy' | 'royce';
+  | 'roscoe' | 'cassidy' | 'royce'
+  // Aberrações
+  | 'homem-fera' | 'gemeas' | 'espectral'
+  | 'corvo' | 'espantalho' | 'necromante'
+  | 'verme' | 'noturna' | 'carnical'
+  | 'coveiro' | 'sombra' | 'chama';
 
 export interface Procurado {
   id: ProcuradoId;
@@ -23,6 +28,11 @@ export interface Procurado {
   pf: number;
   pistas: number;
   efeito: string;
+  aberracao: boolean;
+  /** Bens anexados a ele não somam no seu nível. */
+  desarmado: boolean;
+  /** Capangas anexados a ele não somam no seu nível. */
+  solitario: boolean;
 }
 
 export type PersonagemId =
@@ -56,6 +66,8 @@ export interface CacadaEmCurso {
   bonusProcurado: number;
   /** Plano perfeito (Straight Flush). */
   anularAnexos: boolean;
+  /** O Carniçal: o caçador já descartou as 2 pistas exigidas. */
+  pistasExtras: boolean;
   topo: Carta[];
 }
 
@@ -86,6 +98,8 @@ export interface CalculoCacada {
   totalProcurado: number;
   /** Cartas do caçador que o efeito do procurado manda descartar. */
   perdidas: Carta[];
+  /** Regra que decidiu a caçada sem olhar os totais. */
+  motivo?: string;
   venceu: boolean;
 }
 
@@ -95,7 +109,7 @@ export interface ResultadoCacada extends CalculoCacada {
   personagem: PersonagemId;
   procurado: ProcuradoId;
   anexadas: Carta[];
-  /** Cartas do topo do deck reveladas por Ezekiel. */
+  /** Cartas do topo do deck reveladas por Ezekiel ou Noturna. */
   topo: Carta[];
 }
 
@@ -105,6 +119,8 @@ export type Pendencia =
   | { tipo: 'descartarMao'; jogador: string }
   | { tipo: 'manterCapangas'; jogador: string }
   | { tipo: 'derrota'; jogador: string }
+  /** Espectral venceu: escolher o prêmio que se perde. */
+  | { tipo: 'perderPremio'; jogador: string }
   | { tipo: 'novoPersonagem'; jogador: string }
   | { tipo: 'sorteGrande'; jogador: string }
   /** Início do turno alheio: chance de jogar um Full House. */
@@ -162,7 +178,11 @@ export interface FimDeJogo {
 
 export type ModoPartida = 'rapido' | 'padrao' | 'lendario';
 
+/** Quais procurados entram no deck. */
+export type Elenco = 'comuns' | 'aberracoes' | 'misto';
+
 export interface OpcoesJogo {
+  elenco?: Elenco;
   modo?: ModoPartida;
   cooperativo?: boolean;
   dificuldade?: Dificuldade;

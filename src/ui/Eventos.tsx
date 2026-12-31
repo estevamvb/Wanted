@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { PROCURADOS, nomeCarta, rotuloNivel } from '../game/cartas';
-import { NOME_MAO, combinacoes, eventosDoModo, nivelDaMao } from '../game/eventos';
-import { calcularCacada } from '../game/regras';
+import { PROCURADOS, nomeCarta, rotuloNivel, serveComo } from '../game/cartas';
+import { NOME_MAO, combinacoes, eventosDoModo, eventosLiberados, nivelDaMao } from '../game/eventos';
+import { PISTAS_CARNICAL, calcularCacada } from '../game/regras';
 import type { Carta, EstadoWanted, Jogador, TipoEvento } from '../game/tipos';
 import { CartaJogo, CartaPersonagem, CartaProcurado } from './Cartas';
 import { Janela } from './Janela';
@@ -29,7 +29,7 @@ export const TIPOS_DO_TURNO: TipoEvento[] = ['quadra', 'flush', 'doisPares'];
 /** Eventos que podem ser jogados agora, nas ações do próprio turno. */
 export function eventosJogaveis(G: EstadoWanted, id: string): TipoEvento[] {
   const { mao } = G.jogadores[id];
-  if (!G.eventos) return [];
+  if (!eventosLiberados(G)) return [];
   return TIPOS_DO_TURNO.filter((t) => {
     const maos = combinacoes(t, mao);
     if (!maos.length) return false;
@@ -128,9 +128,14 @@ export function JanelaRevelada({ G, eu, fazer }: { G: EstadoWanted; eu: Jogador;
   const alvo = G.ativos[posicao]!;
   const anexadas = alvo.anexadas.map((a) => a.carta);
   const r = calcularCacada({ personagem: eu.personagem!, premios: eu.premios, bens: eu.bens, capangas: eu.capangas, procurado: alvo.id, anexadas, topo, ...bonus });
-  const pares = combinacoes('par', eu.mao);
-  const planos = bonus.anularAnexos ? [] : combinacoes('straightFlush', eu.mao);
-  const cheias = G.cooperativo ? combinacoes('fullHouse', eu.mao).slice(0, 1) : [];
+  const jogaveis = eventosLiberados(G);
+  // Para vencer O Carniçal, sugere as 2 pistas de menor nível.
+  const pistas = alvo.id === 'carnical' && !bonus.pistasExtras
+    ? eu.mao.filter((c) => serveComo(c, 'pista')).sort((a, b) => a.nivel - b.nivel).slice(0, PISTAS_CARNICAL) : [];
+  const podeDescartar = pistas.length === PISTAS_CARNICAL;
+  const pares = jogaveis ? combinacoes('par', eu.mao, alvo.id === 'necromante') : [];
+  const planos = !jogaveis || bonus.anularAnexos ? [] : combinacoes('straightFlush', eu.mao);
+  const cheias = jogaveis && G.cooperativo ? combinacoes('fullHouse', eu.mao).slice(0, 1) : [];
   return (
     <Janela titulo={r.venceu ? 'Você está vencendo' : 'O procurado está vencendo'}>
       <div className="duelo">
@@ -140,7 +145,12 @@ export function JanelaRevelada({ G, eu, fazer }: { G: EstadoWanted; eu: Jogador;
       </div>
       <p>Cartas reveladas:</p>
       <div className="ocultas">{anexadas.map((c) => <CartaJogo key={c.id} carta={c} tamanho="p" />)}</div>
-      {!r.venceu && <p>Jogue eventos para virar a caçada ou aceite o resultado. Empate é vitória do procurado.</p>}
+      {!r.venceu && <p>{r.motivo ?? 'Jogue eventos para virar a caçada ou aceite o resultado. Empate é vitória do procurado.'}</p>}
+      {podeDescartar && (
+        <section><h3>Exigência do Carniçal</h3>
+          <Opcao cartas={pistas} rotulo={`Descartar ${PISTAS_CARNICAL} Pistas`} onClick={() => fazer('descartarPistas', ids(pistas))} /></section>
+      )}
+      {alvo.id === 'necromante' && pares.length > 0 && <p>Capangas gastos em eventos ficam com o Necromante e somam para ele.</p>}
       {pares.length > 0 && <section><Titulo G={G} tipo="par" />
         {pares.map((m) => <Opcao key={m[0].id} cartas={m} rotulo={`Somar +${m[0].nivel}`} onClick={() => fazer('eventoNaCacada', 'par', ids(m))} />)}</section>}
       {planos.length > 0 && <section><Titulo G={G} tipo="straightFlush" />

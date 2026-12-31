@@ -1,4 +1,4 @@
-import { PERSONAGENS, PROCURADOS, nomeCarta } from '../game/cartas';
+import { PERSONAGENS, PROCURADOS, chavesDe, nomeCarta } from '../game/cartas';
 import type { Carta, PersonagemId, ProcuradoId } from '../game/tipos';
 
 const img = (nome: string) => `${import.meta.env.BASE_URL}cards/${nome}.webp`;
@@ -31,7 +31,7 @@ export const CartaVerso = ({ rotulo = 'Carta oculta', procurado, ...p }: SemImag
   <CartaImagem {...p} imagem={img(procurado ? 'verso-procurado' : 'verso-jogo')} rotulo={rotulo} />
 );
 export const CartaProcurado = ({ id, ...p }: SemImagem & { id: ProcuradoId }) => (
-  <CartaImagem {...p} imagem={img(id)} rotulo={`${PROCURADOS[id].nome}: ${PROCURADOS[id].efeito}`} />
+  <CartaImagem {...p} imagem={img(id)} rotulo={`${PROCURADOS[id].nome}: ${PROCURADOS[id].efeito}${chavesDe(id).map((k) => ` ${k.nome}.`).join('')}`} />
 );
 export const CartaPersonagem = ({ id, ...p }: SemImagem & { id: PersonagemId }) => (
   <CartaImagem {...p} imagem={img(id)} rotulo={`${PERSONAGENS[id].nome}: ${PERSONAGENS[id].habilidade}`} />

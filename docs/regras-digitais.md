@@ -1,10 +1,10 @@
 # Decisões de regra da versão digital
 
-Base: Manual de Regras, versão 1, e cartas impressas do Protótipo Versão 1. Todas as decisões são provisórias e podem ser alteradas.
+Base: Manual de Regras 2.0 e cartas impressas do Protótipo Versão 1. As definições do autor estão indicadas; as demais decisões são provisórias e podem ser alteradas.
 
 ## Lacunas e ambiguidades do manual
 
-| Situação | Problema no manual | Decisão no MVP |
+| Situação | Problema no manual | Decisão na versão digital |
 |---|---|---|
 | Procurado vencido | Não diz quando entra o próximo | Entra imediatamente, com novas cartas ocultas |
 | Deck de jogo vazio | Sem regra | O descarte é embaralhado e vira o novo deck |
@@ -76,9 +76,35 @@ O jogo só abre a pergunta de reação para quem tem a mão pronta. Num mesmo ap
 ### Por que contar o Caos em PF
 O manual soma níveis no Caos (11 a 13) e PF na Pacificação (1 a 3). Com essa conta, no ritmo do manual, o grupo de bots venceu 2% das partidas solo e nenhuma com 2 a 4 jogadores.
 
-## A resolver antes das Aberrações
+## Aberrações (modo Weird West)
 
-Definir "Desarmado" e "Solitário" no manual. "Em jogo" hoje inclui o mercado e exclui os procurados ativos, o que contradiz O Corvo, O Verme, Necromante e A Sombra do Pântano. Falta também dizer quando O Corvo descarta.
+### Definições do autor (versão 2.0)
+
+- **Desarmado:** bens anexados não somam no seu nível.
+- **Solitário:** capangas anexados não somam no seu nível.
+- **Em jogo:** qualquer carta no Mercado, na área de jogo do jogador ou dentre os procurados revelados. Cartas no descarte, na pilha de personagens ou na área de prêmios não estão em jogo.
+
+### Decisões provisórias
+
+| Carta | Ponto em aberto | Decisão |
+|---|---|---|
+| O Corvo | A carta não diz quando descarta | A cada início de turno, como O Verme |
+| O Corvo e O Verme | "Menor valor em jogo" inclui o Mercado | Sim. No empate, sai a carta do Mercado; depois, a do jogador da vez |
+| O Corvo e O Verme | Cartas anexadas a procurados | Não contam: só o procurado revelado está em jogo |
+| Necromante | De onde vêm os capangas | De qualquer descarte, inclusive Explorar e pagamentos. Ficam revelados e somam ao nível dele |
+| Necromante | Quando ele vence no competitivo | Perde o que acumulou e recebe novas cartas ocultas, como os outros procurados |
+| Coveiro | "No início de cada caçada" | Só nas caçadas contra ele, depois de pagas as pistas |
+| Noturna | Destino da carta revelada | Vai para o descarte. Se for Pista, nenhum evento muda o resultado |
+| O Carniçal | Quando descartar as 2 pistas | Depois de ver as cartas reveladas, além das pistas pagas para caçar. O Capanga A serve |
+| Espectral | Ordem dos efeitos | Primeiro o jogador perde um prêmio à escolha; depois resolve a derrota normal |
+| A Sombra do Pântano | Alcance | Bloqueia todos os eventos, inclusive na caçada contra ela |
+| Homem Fera | Bônus de personagem por arma | Continuam valendo; só o valor da arma é zerado |
+| Chama da Morte | Pistas necessárias | 13. O nível 30 vale só na caçada |
+
+O elenco pode ser só de comuns, só de Aberrações ou misto (sorteado entre os 24).
+
+### Ponto de atenção: Necromante
+Como o Mercado está em jogo e todo capanga descartado vai para ele, o Necromante chegou a reunir os 20 capangas (110 níveis). Nos testes, as partidas longas acabavam com todos esperando por ele, até alguém perder de propósito para limpá-lo. Os bots hoje aceitam esse sacrifício mais cedo. Um limite de capangas ou a ideia anotada pelo autor (um capanga por rodada) resolveria isso na regra.
 
 ## Simulação (300 partidas por caso, só entre bots)
 
@@ -100,5 +126,14 @@ O Furto noturno (Dois Pares) é de longe o evento mais usado e merece atenção 
 | 2 | 87% | 70% | 27% |
 | 3 | 79% | 58% | 11% |
 | 4 | 72% | 56% | 2% |
+
+### Só com Aberrações (100 a 150 partidas por caso)
+
+| Jogadores | Rodadas no competitivo (mediana) | Caçadas vencidas | Vitórias do grupo no cooperativo normal |
+|---|---|---|---|
+| 1 | - | - | 55% |
+| 2 | 15 | 76% | 50% |
+| 3 | 13,3 | 79% | 43% |
+| 4 | 13,3 | 76% | 39% |
 
 Todas as partidas terminaram. Os bots usam uma única estratégia e não jogam a Reunião de emergência. Os números servem para achar travamentos e distorções grandes, não para calibrar o equilíbrio fino.
