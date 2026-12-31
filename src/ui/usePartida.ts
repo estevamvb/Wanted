@@ -5,12 +5,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { decidir } from '../game/bot';
 import { criarJogo } from '../game/jogo';
 import { quemDecide } from '../game/regras';
-import type { EstadoWanted, FimDeJogo, ModoPartida } from '../game/tipos';
+import type { EstadoWanted, FimDeJogo, OpcoesJogo } from '../game/tipos';
 
 export interface Configuracao {
   humanos: number;
   bots: number;
-  modo: ModoPartida;
+  opcoes: OpcoesJogo;
 }
 
 type Cliente = ReturnType<typeof Client<EstadoWanted>>;
@@ -31,7 +31,7 @@ export function usePartida(config: Configuracao, pausado: (G: EstadoWanted) => b
   const ehHumano = useCallback((id: string) => Number(id) < config.humanos, [config.humanos]);
 
   useEffect(() => {
-    const game = criarJogo(config.modo);
+    const game = criarJogo(config.opcoes);
     const multiplayer = Local();
     const criados: Record<string, Cliente> = {};
     for (let i = 0; i < total; i++) {

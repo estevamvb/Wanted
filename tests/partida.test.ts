@@ -1,37 +1,15 @@
-import { Client } from 'boardgame.io/client';
 import { describe, expect, it } from 'vitest';
 import { jogarPartida } from '../scripts/partida';
-import { criarJogo, visaoDoJogador } from '../src/game/jogo';
+import { visaoDoJogador } from '../src/game/jogo';
 import { quemDecide, totalPF } from '../src/game/regras';
-import type { Carta, EstadoWanted, Pendencia } from '../src/game/tipos';
+import type { EstadoWanted, OpcoesJogo, Pendencia } from '../src/game/tipos';
+import { carta as c, cenario } from './cenario';
 
-const c = (tipo: Carta['tipo'], nivel: number, copia = 'x'): Carta => ({ id: `${tipo}-${nivel}-${copia}`, tipo, nivel });
-
-/** Partida já na fase de jogo, com ajustes livres no estado. */
-function cenario(ajustar: (G: EstadoWanted, atual: string) => void, numPlayers = 2) {
-  const base = criarJogo('padrao', 'cenario');
-  const game = {
-    ...base,
-    playerView: undefined,
-    setup: (...a: Parameters<NonNullable<typeof base.setup>>) => {
-      const G = base.setup!(...a);
-      G.ordem.forEach((p, i) => { G.jogadores[p].personagem = (['tobias', 'sullivan', 'zoe', 'buck'] as const)[i]; G.jogadores[p].opcoes = []; });
-      ajustar(G, G.ordem[0]);
-      return G;
-    },
-    phases: { ...base.phases, selecao: { ...base.phases!.selecao, start: false }, jogo: { ...base.phases!.jogo, start: true } },
-  };
-  const client = Client<EstadoWanted>({ game, numPlayers, debug: false });
-  client.start();
-  const atual = client.getState()!.ctx.currentPlayer;
-  client.updatePlayerID(atual);
-  return { client, atual, G: () => client.getState()!.G, ctx: () => client.getState()!.ctx };
-}
 const forte = (G: EstadoWanted, p: string) => {
   G.jogadores[p].mao = [c('pista', 10), c('pista', 3)];
   G.jogadores[p].bens = [c('bem', 9), c('bem', 8)];
   G.jogadores[p].capangas = [c('capanga', 6)];
-  G.ativos[0] = { id: 'jeremiah', anexadas: [{ carta: c('dinheiro', 4), vistaPor: [] }] };
+  G.ativos[0] = { id: 'jeremiah', anexadas: [{ carta: c('dinheiro', 4), vistaPor: [], revelada: false }] };
 };
 
 describe('caçada no jogo', () => {
@@ -133,19 +111,24 @@ it('a visão do jogador esconde mãos alheias, decks e cartas ocultas', () => {
 });
 
 describe('partidas completas entre bots', () => {
-  for (const n of [2, 3, 4])
-    it(`${n} jogadores: termina e preserva as cartas`, () => {
-      for (let s = 0; s < 8; s++) {
-        const r = jogarPartida(n, s, 'padrao', (G) => {
-          const js = Object.values(G.jogadores);
-          const cartas = [...G.deck, ...G.descarte, ...G.mercado.filter((x) => x !== null), ...G.ativos.flatMap((a) => a?.anexadas.map((x) => x.carta) ?? []),
-            ...js.flatMap((j) => [...j.mao, ...j.bens, ...j.capangas])];
-          expect(new Set(cartas.map((x) => x.id)).size).toBe(80);
-          expect(cartas).toHaveLength(80);
-          expect([...G.pilhaPersonagens, ...js.flatMap((j) => [...j.opcoes, ...(j.personagem ? [j.personagem] : [])])].length).toBe(8);
-        });
-        expect(r.terminou).toBe(true);
-        expect(Math.max(...Object.values(r.G.jogadores).map((j) => totalPF(j.premios)))).toBe(Math.max(...Object.values(r.fim!.pf)));
-      }
-    }, 60000);
+  const casos: [string, number, OpcoesJogo][] = [
+    ...[2, 3, 4].map((n): [string, number, OpcoesJogo] => ['competitivo', n, {}]),
+    ['Zero Poker', 3, { eventos: false }],
+    ...[1, 2, 3, 4].map((n): [string, number, OpcoesJogo] => ['cooperativo', n, { cooperativo: true }]),
+  ];
+  it.each(casos)('%s, %i jogador(es): termina e preserva as cartas', (_, n, opcoes) => {
+    for (let s = 0; s < 6; s++) {
+      const r = jogarPartida(n, s, opcoes, (G) => {
+        const js = Object.values(G.jogadores);
+        const cartas = [...G.deck, ...G.descarte, ...G.mercado.filter((x) => x !== null), ...G.ativos.flatMap((a) => a?.anexadas.map((x) => x.carta) ?? []),
+          ...js.flatMap((j) => [...j.mao, ...j.bens, ...j.capangas])];
+        expect(new Set(cartas.map((x) => x.id)).size).toBe(80);
+        expect(cartas).toHaveLength(80);
+        expect([...G.pilhaPersonagens, ...js.flatMap((j) => [...j.opcoes, ...(j.personagem ? [j.personagem] : [])])].length).toBe(8);
+      });
+      expect(r.terminou).toBe(true);
+      expect(Math.max(...Object.values(r.G.jogadores).map((j) => totalPF(j.premios)))).toBe(Math.max(...Object.values(r.fim!.pf)));
+      expect(!!r.fim!.grupo).toBe(!!opcoes.cooperativo);
+    }
+  }, 60000);
 });

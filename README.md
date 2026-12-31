@@ -1,6 +1,6 @@
 # Wanted! (versão web)
 
-Protótipo web do jogo de cartas Wanted!, com TypeScript, Vite, React e boardgame.io. Roda inteiro no navegador, sem servidor.
+Protótipo web do jogo de cartas Wanted!, com TypeScript, Vite, React e boardgame.io. Roda inteiro no navegador, sem servidor. Tem modo competitivo (2 a 4 jogadores), modo cooperativo (1 a 4) e eventos de pôquer.
 
 ## Comandos
 
@@ -9,7 +9,7 @@ Protótipo web do jogo de cartas Wanted!, com TypeScript, Vite, React e boardgam
 | `npm install` | Instala as dependências |
 | `npm run dev` | Abre o jogo em modo de desenvolvimento |
 | `npm test` | Roda os testes das regras e de partidas completas |
-| `npm run simular -- 300 3` | Simula 300 partidas de 3 bots e mostra estatísticas |
+| `npm run simular -- 300 3 normal` | Simula 300 partidas de 3 bots. O último valor pode ser `competitivo`, `zero` (sem eventos), `facil`, `normal` ou `dificil` |
 | `npm run build` | Gera a página estática em `dist/` |
 
 ## Estrutura
@@ -18,7 +18,8 @@ Protótipo web do jogo de cartas Wanted!, com TypeScript, Vite, React e boardgam
 |---|---|
 | `src/game/cartas.ts` | Dados e textos das cartas |
 | `src/game/regras.ts` | Regras puras: custos, níveis e cálculo da caçada |
-| `src/game/poker.ts` | Mãos de pôquer (hoje, só no duelo de desempate) |
+| `src/game/poker.ts` | Mãos de pôquer do duelo de desempate |
+| `src/game/eventos.ts` | Mãos que valem como evento em cada modo |
 | `src/game/jogo.ts` | Fases, turnos e jogadas no boardgame.io |
 | `src/game/bot.ts` | Decisões dos bots, usando só o que o jogador pode ver |
 | `src/ui/` | Interface em React |

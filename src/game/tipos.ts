@@ -40,6 +40,23 @@ export interface CartaAnexada {
   carta: Carta;
   /** Jogadores que já a investigaram em segredo. */
   vistaPor: string[];
+  /** Com a face para cima, visível para todos. */
+  revelada: boolean;
+}
+
+/** Mãos de pôquer que ativam eventos, da mais fraca para a mais forte. */
+export type TipoEvento = 'par' | 'doisPares' | 'trinca' | 'straight' | 'flush' | 'fullHouse' | 'quadra' | 'straightFlush';
+
+/** Caçada anunciada e ainda não resolvida: é quando as mãos de pôquer entram em cena. */
+export interface CacadaEmCurso {
+  posicao: number;
+  /** Tiro certeiro (Um Par). */
+  bonusCacador: number;
+  /** Emboscada (Trinca do adversário). */
+  bonusProcurado: number;
+  /** Plano perfeito (Straight Flush). */
+  anularAnexos: boolean;
+  topo: Carta[];
 }
 
 export interface ProcuradoAtivo {
@@ -89,9 +106,32 @@ export type Pendencia =
   | { tipo: 'manterCapangas'; jogador: string }
   | { tipo: 'derrota'; jogador: string }
   | { tipo: 'novoPersonagem'; jogador: string }
-  | { tipo: 'sorteGrande'; jogador: string };
+  | { tipo: 'sorteGrande'; jogador: string }
+  /** Início do turno alheio: chance de jogar um Full House. */
+  | { tipo: 'perdidoNoDeserto'; jogador: string }
+  /** Caçada alheia anunciada: chance de jogar uma Trinca. */
+  | { tipo: 'emboscada'; jogador: string }
+  /** Cartas reveladas: chance de o caçador jogar eventos antes da comparação. */
+  | { tipo: 'cacadaRevelada'; jogador: string }
+  /** Cooperativo: escolher a carta que o procurado revela no fim do turno. */
+  | { tipo: 'avanco'; jogador: string }
+  /** Cooperativo: troca livre de cartas entre os jogadores. */
+  | { tipo: 'reuniao'; jogador: string };
+
+export type Dificuldade = 'facil' | 'normal' | 'dificil';
 
 export interface EstadoWanted {
+  cooperativo: boolean;
+  dificuldade: Dificuldade;
+  /** Falso na variante Zero Poker. */
+  eventos: boolean;
+  /** Cooperativo: procurados que atacaram as cidades. */
+  caos: ProcuradoId[];
+  /** Cooperativo: turnos que faltam para um procurado avançar, contando o atual. */
+  turnosAteAvanco: number;
+  cacada: CacadaEmCurso | null;
+  /** Depois das ações: Sorte Grande, avanço dos procurados (cooperativo) e fim. */
+  encerramento: 'nao' | 'sorte' | 'avanco';
   /** Ordem dos turnos; o primeiro da lista é o jogador inicial. */
   ordem: string[];
   deck: Carta[];
@@ -116,6 +156,15 @@ export interface FimDeJogo {
   vencedores: string[];
   duelo: boolean;
   pf: Record<string, number>;
+  /** Só no cooperativo. */
+  grupo?: { venceu: boolean; pacificacao: number; caos: number };
 }
 
 export type ModoPartida = 'rapido' | 'padrao' | 'lendario';
+
+export interface OpcoesJogo {
+  modo?: ModoPartida;
+  cooperativo?: boolean;
+  dificuldade?: Dificuldade;
+  eventos?: boolean;
+}

@@ -10,12 +10,14 @@ interface Props {
   tamanho?: 'p' | 'm' | 'g';
   marcada?: boolean;
   apagada?: boolean;
+  /** Vista em segredo: ainda está virada para baixo na mesa. */
+  espiada?: boolean;
   onClick?: () => void;
 }
 
 /** Vira botão quando há algo a fazer com a carta; senão é só uma imagem. */
-export function CartaImagem({ imagem, rotulo, tamanho = 'm', marcada, apagada, onClick }: Props) {
-  const classe = `carta carta-${tamanho}${marcada ? ' marcada' : ''}${apagada ? ' apagada' : ''}`;
+export function CartaImagem({ imagem, rotulo, tamanho = 'm', marcada, apagada, espiada, onClick }: Props) {
+  const classe = `carta carta-${tamanho}${marcada ? ' marcada' : ''}${apagada ? ' apagada' : ''}${espiada ? ' espiada' : ''}`;
   const figura = <img src={imagem} alt={rotulo} title={rotulo} draggable={false} />;
   if (!onClick) return <span className={classe}>{figura}</span>;
   return <button type="button" className={classe} aria-pressed={!!marcada} onClick={onClick}>{figura}</button>;

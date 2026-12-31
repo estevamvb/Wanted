@@ -47,18 +47,58 @@ Na primeira simulação, as cartas ficavam reveladas com o procurado. Em 10 de 4
 | Boone | Dobra sem arma ativada | Nível 20 fixo |
 | O Corvo | Descarta o bem de menor valor | Descarta o bem de melhor valor |
 
-## A resolver antes das próximas etapas
+## Eventos de pôquer
 
-- **Eventos:** os exemplos de Quadra, Flush, Trinca, Dois Pares e Um Par usam J ou Q, que nunca vão para a mão. Também falta dizer se Um Par exige 2 ou 5 cartas.
-- **Aberrações:** definir "Desarmado" e "Solitário" no manual. "Em jogo" hoje inclui o mercado e exclui os procurados ativos, o que contradiz O Corvo, O Verme, Necromante e A Sombra do Pântano. Falta também dizer quando O Corvo descarta.
-- **Cooperativo:** o Caos soma níveis (11 a 13) e a Pacificação soma PF (1 a 3). Dois ataques somam ao menos 22 de Caos, contra no máximo 18 PF com 7 procurados comuns. Sugestão: contar os dois lados em PF.
+| Ponto | Decisão |
+|---|---|
+| Cartas gastas | Só as que formam a mão: Um Par gasta 2, Trinca 3, Dois Pares e Quadra 4, as demais 5 |
+| Cartas idênticas | Não formam mão entre si |
+| Nível do evento | Usa o valor das cartas; o Ás vale 1 |
+| Custo | Nenhuma ação. Os eventos do próprio turno exigem que ainda reste ação |
+| Um Par | O caçador pode jogar vários na mesma caçada, depois de ver as cartas ocultas |
+| Trinca no competitivo | O adversário decide antes de as cartas ocultas serem reveladas |
+| Full House no competitivo | É jogado no início do turno do adversário, que também perde a Sorte Grande |
+| Straight | Paga compras, mas não a manutenção de capangas |
 
-## Simulação (300 partidas por linha, só entre bots)
+O jogo só abre a pergunta de reação para quem tem a mão pronta. Num mesmo aparelho, isso revela aos outros que a mão existe. A opção Zero Poker desliga todos os eventos.
 
-| Jogadores | Rodadas (mediana) | Duelos | Caçadas vencidas |
+## Cooperativo
+
+| Ponto | Decisão |
+|---|---|
+| Placar | Pacificação e Caos são contados em PF. O grupo vence se tiver mais Pacificação do que Caos; empate é derrota |
+| Ritmo dos ataques | Avanço a cada 3 turnos no fácil, a cada 2 no normal e em todos os turnos no difícil, como no manual |
+| Caçada perdida | Revela todas as cartas do procurado, que ataca e vai para a Pilha de Caos |
+| Informação | As mãos são abertas para o grupo e as cartas investigadas são compartilhadas |
+| Troca de caçador após derrota | O turno termina sem Sorte Grande, mas o avanço dos procurados acontece |
+| Reunião de emergência | Cartas da mão vão para a mão e cartas em jogo continuam em jogo. Os limites são conferidos no fim |
+
+### Por que contar o Caos em PF
+O manual soma níveis no Caos (11 a 13) e PF na Pacificação (1 a 3). Com essa conta, no ritmo do manual, o grupo de bots venceu 2% das partidas solo e nenhuma com 2 a 4 jogadores.
+
+## A resolver antes das Aberrações
+
+Definir "Desarmado" e "Solitário" no manual. "Em jogo" hoje inclui o mercado e exclui os procurados ativos, o que contradiz O Corvo, O Verme, Necromante e A Sombra do Pântano. Falta também dizer quando O Corvo descarta.
+
+## Simulação (300 partidas por caso, só entre bots)
+
+### Competitivo com eventos
+
+| Jogadores | Rodadas (mediana) | Duelos | Caçadas vencidas | Furtos noturnos por partida |
+|---|---|---|---|---|
+| 2 | 14,5 | 16% | 86% | 3,4 |
+| 3 | 11,7 | 18% | 82% | 5,4 |
+| 4 | 11 | 17% | 81% | 7,6 |
+
+O Furto noturno (Dois Pares) é de longe o evento mais usado e merece atenção no equilíbrio.
+
+### Cooperativo: vitórias do grupo
+
+| Jogadores | Fácil | Normal | Difícil |
 |---|---|---|---|
-| 2 | 15 | 9% | 87% |
-| 3 | 11 | 19% | 85% |
-| 4 | 9 | 19% | 86% |
+| 1 | 85% | 78% | 42% |
+| 2 | 87% | 70% | 27% |
+| 3 | 79% | 58% | 11% |
+| 4 | 72% | 56% | 2% |
 
-Os bots são cautelosos e usam uma única estratégia. Os números servem para achar travamentos e distorções grandes, não para calibrar o equilíbrio fino.
+Todas as partidas terminaram. Os bots usam uma única estratégia e não jogam a Reunião de emergência. Os números servem para achar travamentos e distorções grandes, não para calibrar o equilíbrio fino.

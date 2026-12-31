@@ -1,5 +1,6 @@
 import type { Ctx } from 'boardgame.io';
 import { PROCURADOS, criarDeck, ehArma, ehCavalo, serveComo } from './cartas';
+import { combinacoes, nivelDaMao } from './eventos';
 import {
   LIMITE_BENS, LIMITE_MAO, bensNoLimite, calcularCacada, custoCarta, limitePreparar, soma, valorPistas,
 } from './regras';
@@ -27,11 +28,11 @@ export function menorPagamento(cartas: Carta[], alvo: number, valor: (c: Carta) 
 }
 
 /** Chance estimada de vitória, sorteando valores para as cartas que o bot não viu. */
-export function chanceDeVitoria(j: Jogador, alvo: ProcuradoAtivo, rnd: () => number, bens = j.bens, capangas = j.capangas): number {
+export function chanceDeVitoria(j: Jogador, alvo: ProcuradoAtivo, rnd: () => number, bens = j.bens, capangas = j.capangas, bonusCacador = 0, bonusProcurado = 0): number {
   let vitorias = 0;
   for (let i = 0; i < AMOSTRAS; i++) {
     const r = calcularCacada({
-      personagem: j.personagem!, premios: j.premios, bens, capangas, procurado: alvo.id,
+      personagem: j.personagem!, premios: j.premios, bens, capangas, procurado: alvo.id, bonusCacador, bonusProcurado,
       anexadas: alvo.anexadas.map((a) => (a.carta.nivel ? a.carta : sortear(DECK, rnd))),
       topo: [sortear(DECK, rnd), sortear(DECK, rnd), sortear(DECK, rnd)],
     });
@@ -90,20 +91,82 @@ function manterMelhoresBens(bens: Carta[]): Carta[] {
   return [...bens.filter(ehCavalo), ...ficam];
 }
 
-function agir(G: EstadoWanted, j: Jogador, rnd: () => number): Jogada {
+/** Maior par que sobra na mão depois de pagar as pistas. */
+const melhorPar = (G: EstadoWanted, mao: Carta[]) => (G.eventos ? (combinacoes('par', mao)[0]?.[0].nivel ?? 0) : 0);
+
+/** Eventos do próprio turno, jogados só quando compensam as cartas gastas. */
+function eventoDoTurno(G: EstadoWanted, id: string): Jogada | null {
+  if (!G.eventos) return null;
+  const j = G.jogadores[id];
+  const ids = (cs: Carta[]) => cs.map((c) => c.id);
+  const rivais = G.ordem.filter((p) => p !== id).map((p) => ({ p, r: G.jogadores[p] }));
+
+  for (const quadra of combinacoes('quadra', j.mao)) {
+    if (G.cooperativo) {
+      const posicao = G.ativos.findIndex((a) => a && a.anexadas.some((x) => x.revelada) && a.anexadas.filter((x) => !x.revelada).length === 1);
+      if (posicao >= 0) return { move: 'eventoQuadra', args: [ids(quadra), posicao] };
+    } else {
+      const perda = soma(rivais.flatMap(({ r }) => [...r.bens, ...r.capangas]).map((c) => c.nivel).filter((n) => n <= nivelDaMao(quadra)));
+      if (perda >= 12) return { move: 'eventoQuadra', args: [ids(quadra)] };
+    }
+  }
+  if (!G.cooperativo) {
+    for (const pares of combinacoes('doisPares', j.mao)) {
+      const alvo = rivais
+        .flatMap(({ p, r }) => r.bens.map((b) => ({ p, b })))
+        .filter(({ b }) => b.nivel >= 6 && b.nivel <= nivelDaMao(pares) && manterMelhoresBens([...j.bens, b]).includes(b))
+        .sort((a, b) => b.b.nivel - a.b.nivel)[0];
+      if (alvo) return { move: 'eventoFurto', args: [ids(pares), alvo.p, alvo.b.id] };
+    }
+  }
+  const flush = combinacoes('flush', j.mao).find((cs) => cs[0].tipo !== 'pista');
+  if (flush && G.acoes === 1 && j.mao.length >= 7) return { move: 'eventoAcoesExtras', args: [ids(flush)] };
+  return null;
+}
+
+/** Straight como dinheiro: compra o que der com as cartas que não estão na sequência. */
+function compraComSequencia(G: EstadoWanted, j: Jogador): Jogada | null {
+  if (!G.eventos) return null;
+  for (const seq of combinacoes('straight', j.mao)) {
+    const verba = soma(seq.map((c) => c.nivel));
+    const livres = j.mao.filter((c) => !seq.includes(c) && (c.tipo === 'bem' || (c.tipo === 'capanga' && c.nivel > 1)));
+    const melhor = subconjuntos(livres)
+      .filter((s) => soma(s.map((c) => custoCarta(c, j.personagem))) <= verba && bensNoLimite([...j.bens, ...s.filter((c) => c.tipo === 'bem')]) <= LIMITE_BENS)
+      .sort((a, b) => soma(b.map((c) => c.nivel)) - soma(a.map((c) => c.nivel)))[0];
+    if (melhor && soma(melhor.map((c) => c.nivel)) >= 12) return { move: 'comprar', args: [melhor.map((c) => c.id), [], [], seq.map((c) => c.id)] };
+  }
+  return null;
+}
+
+function agir(G: EstadoWanted, ctx: Ctx, id: string, rnd: () => number): Jogada {
+  const j = G.jogadores[id];
+  const evento = eventoDoTurno(G, id);
+  if (evento) return evento;
   const pistas = j.mao.filter((c) => serveComo(c, 'pista'));
   const valorPista = (c: Carta) => valorPistas([c], j.personagem);
   // Quanto mais perto do fim, menos sentido há em esperar.
-  const corte = G.totalProcurados - G.cacados <= 2 ? 0.55 : 0.7;
+  // Em partidas arrastadas, o bot aceita cada vez mais risco, para que a caçada não pare.
+  const restantes = G.totalProcurados - G.cacados - G.caos.length;
+  const rodada = ctx.turn / ctx.numPlayers;
+  const corteBase = G.cooperativo ? 0.6 : restantes <= 2 ? 0.55 : 0.7;
+  const corte = Math.max(0, corteBase - 0.04 * Math.max(0, rodada - 20));
 
   let caca: { jogada: Jogada; valor: number } | null = null;
   let duvida: Jogada | null = null;
   for (const { a, posicao } of ativosDe(G)) {
-    const pago = menorPagamento(pistas, PROCURADOS[a.id].pistas, valorPista);
+    let pago = menorPagamento(pistas, PROCURADOS[a.id].pistas, valorPista);
+    let trinca: Carta[] = [];
+    if (!pago && G.cooperativo && G.eventos) {
+      for (const t of combinacoes('trinca', j.mao)) {
+        pago = menorPagamento(pistas.filter((c) => !t.includes(c)), PROCURADOS[a.id].pistas - valorPistas(t, j.personagem), valorPista);
+        if (pago) { trinca = t; break; }
+      }
+    }
     if (!pago) continue;
-    const chance = chanceDeVitoria(j, a, rnd);
+    const gastas = [...pago, ...trinca];
+    const chance = chanceDeVitoria(j, a, rnd, j.bens, j.capangas, melhorPar(G, j.mao.filter((c) => !gastas.includes(c))));
     const valor = chance * PROCURADOS[a.id].pf;
-    if (chance >= corte && valor > (caca?.valor ?? 0)) caca = { valor, jogada: { move: 'cacar', args: [posicao, pago.map((c) => c.id)] } };
+    if (chance >= corte && valor > (caca?.valor ?? -1)) caca = { valor, jogada: { move: 'cacar', args: [posicao, pago.map((c) => c.id), trinca.map((c) => c.id)] } };
     const oculta = a.anexadas.findIndex((x) => !x.carta.nivel);
     if (chance > 0.35 && chance < 0.85 && oculta >= 0) duvida = { move: 'investigar', args: [posicao, oculta] };
   }
@@ -112,6 +175,8 @@ function agir(G: EstadoWanted, j: Jogador, rnd: () => number): Jogada {
 
   const compra = melhorCompra(G, j, rnd);
   if (compra) return compra.jogada;
+  const comSequencia = compraComSequencia(G, j);
+  if (comSequencia) return comSequencia;
 
   const posicoes = G.mercado.flatMap((c, i) => (c ? [i] : []));
   const limite = limitePreparar(j.personagem);
@@ -126,6 +191,32 @@ function agir(G: EstadoWanted, j: Jogador, rnd: () => number): Jogada {
   if ((!escolha.length || valor < 7) && !G.explorou && G.acoes === 2) return { move: 'explorar', args: [] };
   if (escolha.length) return { move: 'preparar', args: [escolha] };
   return { move: 'encerrarAcoes', args: [] };
+}
+
+/** Com as cartas reveladas, gasta o mínimo de eventos que garante a vitória; se nenhum bastar, não gasta nada. */
+function decidirNaCacada(G: EstadoWanted, j: Jogador): Jogada {
+  const { posicao, topo, ...bonus } = G.cacada!;
+  const alvo = G.ativos[posicao]!;
+  const anexadas = alvo.anexadas.map((a) => a.carta);
+  const calcular = (extra: Partial<Parameters<typeof calcularCacada>[0]> = {}) => calcularCacada({
+    personagem: j.personagem!, premios: j.premios, bens: j.bens, capangas: j.capangas, procurado: alvo.id, anexadas, topo, ...bonus, ...extra,
+  });
+  const concluir: Jogada = { move: 'concluirCacada', args: [] };
+  if (calcular().venceu) return concluir;
+  const ids = (cs: Carta[]) => cs.map((c) => c.id);
+  const pares = combinacoes('par', j.mao);
+  const vence = (n: number) => calcular({ bonusCacador: bonus.bonusCacador + n }).venceu;
+  const suficiente = pares.filter((p) => vence(p[0].nivel)).at(-1);
+  if (suficiente) return { move: 'eventoNaCacada', args: ['par', ids(suficiente)] };
+  const plano = combinacoes('straightFlush', j.mao)[0];
+  if (plano && !bonus.anularAnexos && calcular({ anularAnexos: true }).venceu) return { move: 'eventoNaCacada', args: ['straightFlush', ids(plano)] };
+  const cheia = G.cooperativo ? combinacoes('fullHouse', j.mao)[0] : undefined;
+  if (cheia) {
+    const indice = anexadas.findIndex((_, i) => calcular({ anexadas: anexadas.filter((__, k) => k !== i) }).venceu);
+    if (indice >= 0) return { move: 'eventoNaCacada', args: ['fullHouse', ids(cheia), indice] };
+  }
+  if (pares.length > 1 && vence(soma(pares.map((p) => p[0].nivel)))) return { move: 'eventoNaCacada', args: ['par', ids(pares[0])] };
+  return concluir;
 }
 
 /** Decide a próxima jogada usando apenas a visão do próprio jogador. */
@@ -143,6 +234,33 @@ export function decidir(G: EstadoWanted, ctx: Ctx, id: string, rnd: () => number
   if (ctx.phase === 'selecao' || pendencia?.tipo === 'novoPersonagem') return { move: 'escolherPersonagem', args: [sortear(j.opcoes, rnd)] };
   switch (pendencia?.tipo) {
     case 'sorteGrande': return { move: 'sorteGrande', args: [melhorDoMercado()] };
+    case 'perdidoNoDeserto': {
+      // Atrapalha apenas quem está na frente.
+      const pf = (p: string) => soma(G.jogadores[p].premios.map((x) => PROCURADOS[x].pf));
+      const lidera = G.ordem.every((p) => p === ctx.currentPlayer || pf(p) < pf(ctx.currentPlayer));
+      return { move: 'eventoPerdido', args: [lidera ? combinacoes('fullHouse', j.mao)[0].map((c) => c.id) : null] };
+    }
+    case 'emboscada': {
+      const cacador = G.jogadores[ctx.currentPlayer];
+      const alvo = G.ativos[G.cacada!.posicao]!;
+      const antes = chanceDeVitoria(cacador, alvo, rnd, cacador.bens, cacador.capangas, 0, G.cacada!.bonusProcurado);
+      for (const t of combinacoes('trinca', j.mao).reverse()) {
+        const depois = chanceDeVitoria(cacador, alvo, rnd, cacador.bens, cacador.capangas, 0, G.cacada!.bonusProcurado + nivelDaMao(t));
+        if (antes - depois >= 0.35) return { move: 'eventoEmboscada', args: [t.map((c) => c.id)] };
+      }
+      return { move: 'eventoEmboscada', args: [null] };
+    }
+    case 'cacadaRevelada': return decidirNaCacada(G, j);
+    case 'avanco': {
+      // Evita ataques; quando não dá, deixa atacar quem vale menos.
+      const opcoes = ativosDe(G)
+        .map(({ a, posicao }) => ({ posicao, a, ocultas: a.anexadas.flatMap((x, i) => (x.revelada ? [] : [i])) }))
+        .filter((o) => o.ocultas.length)
+        .sort((x, y) => Number(x.ocultas.length === 1) - Number(y.ocultas.length === 1)
+          || (x.ocultas.length === 1 ? PROCURADOS[x.a.id].pf - PROCURADOS[y.a.id].pf : y.ocultas.length - x.ocultas.length));
+      return { move: 'avancoProcurado', args: [opcoes[0].posicao, opcoes[0].ocultas[0]] };
+    }
+    case 'reuniao': return { move: 'encerrarReuniao', args: [] };
     case 'descartarBens': {
       const ficam = manterMelhoresBens(j.bens);
       return { move: 'descartar', args: [j.bens.filter((b) => !ficam.includes(b)).map((b) => b.id)] };
@@ -166,6 +284,6 @@ export function decidir(G: EstadoWanted, ctx: Ctx, id: string, rnd: () => number
       return { move: 'resolverDerrota', args: [PROCURADOS[pior].pf === 1 && patrimonio > 25 ? pior : null] };
     }
   }
-  return agir(G, j, rnd);
+  return agir(G, ctx, id, rnd);
 }
 

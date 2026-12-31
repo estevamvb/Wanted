@@ -1,13 +1,15 @@
 import { useCallback, useState } from 'react';
 import { menorPagamento } from '../game/bot';
+import { NOME_MAO, combinacoes } from '../game/eventos';
 import { PERSONAGENS, PROCURADOS, nomeCarta, serveComo } from '../game/cartas';
 import {
-  LIMITE_BENS, LIMITE_MAO, bensNoLimite, calcularCacada, custoCarta, limitePreparar, nivelPersonagem, soma, totalPF,
+  LIMITE_BENS, LIMITE_MAO, bensNoLimite, placarGrupo, calcularCacada, custoCarta, limitePreparar, nivelPersonagem, soma, totalPF,
   valorDinheiro, valorPistas,
 } from '../game/regras';
 import type { Carta, EstadoWanted, Jogador, ResultadoCacada } from '../game/tipos';
 import { Ajuda } from './Ajuda';
 import { CartaJogo, CartaPersonagem, CartaProcurado, CartaVerso } from './Cartas';
+import { JanelaEmboscada, JanelaEventos, JanelaPerdido, JanelaReuniao, JanelaRevelada, eventosJogaveis } from './Eventos';
 import { Janela } from './Janela';
 import { usePartida, type Configuracao } from './usePartida';
 
@@ -21,6 +23,7 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
   const [noMercado, setNoMercado] = useState<number[]>([]);
   const [alvo, setAlvo] = useState<number | null>(null);
   const [ajuda, setAjuda] = useState(false);
+  const [verEventos, setVerEventos] = useState(false);
   const [fimVisto, setFimVisto] = useState(false);
 
   if (!estado) return <main className="inicio"><p>Embaralhando as cartas…</p></main>;
@@ -47,6 +50,14 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
   const cacada = G.ultimaCacada && G.ultimaCacada.numero > cacadaVista ? G.ultimaCacada : null;
   const escolhaPersonagem = minhaVez && !cacada && !passarPara && (ctx.phase === 'selecao' || pendencia === 'novoPersonagem');
 
+  // Janelas de decisão só aparecem depois que o jogador viu o resultado anterior e assumiu a tela.
+  const livre = minhaVez && !cacada && !passarPara;
+  const grupo = G.cooperativo ? placarGrupo(G) : null;
+  const clicarOculta = (i: number, k: number) => {
+    if (pendencia === 'avanco') return () => fazer('avancoProcurado', i, k);
+    return emAcao && !G.investigou ? () => fazer('investigar', i, k) : undefined;
+  };
+
   const clicarMercado = (i: number) => {
     if (saque) return () => fazer('sacarInicial', i);
     if (pendencia === 'sorteGrande') return () => fazer('sorteGrande', i);
@@ -60,16 +71,21 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
       <header className="topo">
         <strong className="marca">Wanted!</strong>
         <span>{G.cacados} de {G.totalProcurados} caçados</span>
+        {grupo && <span className="grupo">Pacificação {grupo.pacificacao} × {grupo.caos} Caos</span>}
+        {grupo && !fim && <span>{G.turnosAteAvanco === 1 ? 'Um procurado avança neste turno' : `Avanço em ${G.turnosAteAvanco} turnos`}</span>}
         <span className="vez" aria-live="polite">{fim ? 'Fim de jogo' : decisor && (minhaVez ? 'Sua vez' : `Vez de ${nome(decisor)}`)}</span>
         <span className="espaco" />
         <button type="button" onClick={() => setAjuda(true)}>Ajuda</button>
         <button type="button" onClick={sair}>Sair</button>
       </header>
 
-      <section className="rivais" aria-label="Adversários">
+      <section className="rivais" aria-label={G.cooperativo ? 'Seu grupo e notícias' : 'Adversários e notícias'}>
         {G.ordem.filter((id) => id !== visor).map((id) => (
-          <Rival key={id} j={G.jogadores[id]} nome={nome(id)} ativo={decisor === id} />
+          <Rival key={id} j={G.jogadores[id]} nome={nome(id)} ativo={decisor === id} maoAberta={G.cooperativo} />
         ))}
+        <aside className="noticias" aria-label="Últimos acontecimentos">
+          <ul>{G.registro.slice(-4).map((r, i) => <li key={`${G.registro.length}-${i}`}>{r}</li>)}</ul>
+        </aside>
       </section>
 
       <div className="centro">
@@ -84,10 +100,12 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
                   <p className="dados">Nível {PROCURADOS[a.id].nivel} · {PROCURADOS[a.id].pf} PF · {PROCURADOS[a.id].pistas} em pistas</p>
                   <p className="efeito">{PROCURADOS[a.id].efeito}</p>
                   <div className="ocultas">
-                    {a.anexadas.map((x, k) => (x.carta.nivel
-                      ? <CartaJogo key={k} carta={x.carta} tamanho="p" />
-                      : <CartaVerso key={k} tamanho="p" rotulo={emAcao && !G.investigou ? 'Investigar esta carta' : 'Carta oculta'}
-                          onClick={emAcao && !G.investigou ? () => fazer('investigar', i, k) : undefined} />))}
+                    {a.anexadas.map((x, k) => {
+                      const vista = x.carta.nivel > 0;
+                      if (vista) return <CartaJogo key={k} carta={x.carta} tamanho="p" espiada={!x.revelada} onClick={pendencia === 'avanco' && !x.revelada ? clicarOculta(i, k) : undefined} />;
+                      const clique = clicarOculta(i, k);
+                      return <CartaVerso key={k} tamanho="p" onClick={clique} rotulo={!clique ? 'Carta oculta' : pendencia === 'avanco' ? 'Revelar esta carta' : 'Investigar esta carta'} />;
+                    })}
                   </div>
                 </div>
               </article>
@@ -139,6 +157,7 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
       <footer className="comandos">
         {saque && <p className="aviso">Mão inicial: escolha {s(G.saquesIniciais, 'carta')} do mercado ou do deck.</p>}
         {pendencia === 'sorteGrande' && <p className="aviso"><b>Sorte Grande!</b> Você tem a menor fama: pegue 1 carta do mercado ou do deck.</p>}
+        {pendencia === 'avanco' && <p className="aviso"><b>Os procurados avançam!</b> Toque numa carta anexada para revelá-la. Quem ficar com todas reveladas ataca a cidade.</p>}
         {pendencia === 'descartarMao' && (
           <Confirmar texto={`Limite de ${LIMITE_MAO} cartas: escolha ${eu.mao.length - LIMITE_MAO} da mão para descartar.`} rotulo="Descartar"
             pronto={naMao.length === eu.mao.length - LIMITE_MAO} acao={() => fazer('descartar', naMao.map((c) => c.id))} />
@@ -150,7 +169,8 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
         )}
         {pendencia === 'manterCapangas' && !cacada && <ManterCapangas eu={eu} marcadas={marcadas} fazer={fazer} />}
         {emAcao && (
-          <Acoes G={G} eu={eu} naMao={naMao} vender={bensMarcados} noMercado={noMercado} alvo={alvo} fazer={fazer} />
+          <Acoes G={G} eu={eu} naMao={naMao} vender={bensMarcados} noMercado={noMercado} alvo={alvo} fazer={fazer}
+            abrirEventos={eventosJogaveis(G, visor).length ? () => setVerEventos(true) : undefined} />
         )}
         {!minhaVez && !fim && <p className="aviso">{G.registro.at(-1)}</p>}
         {fim && <button type="button" className="principal" onClick={() => setFimVisto(false)}>Ver resultado</button>}
@@ -161,8 +181,13 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
         <ol>{[...G.registro].reverse().map((r, i) => <li key={G.registro.length - i}>{r}</li>)}</ol>
       </details>
 
+      {verEventos && emAcao && <JanelaEventos G={G} id={visor} nome={nome} fazer={fazer} fechar={() => setVerEventos(false)} />}
+      {livre && pendencia === 'perdidoNoDeserto' && <JanelaPerdido G={G} eu={eu} daVez={nome(ctx.currentPlayer)} fazer={fazer} />}
+      {livre && pendencia === 'emboscada' && <JanelaEmboscada G={G} eu={eu} cacador={G.jogadores[ctx.currentPlayer]} nomeCacador={nome(ctx.currentPlayer)} fazer={fazer} />}
+      {livre && pendencia === 'cacadaRevelada' && <JanelaRevelada G={G} eu={eu} fazer={fazer} />}
+      {livre && pendencia === 'reuniao' && <JanelaReuniao G={G} nome={nome} fazer={fazer} />}
       {ajuda && <Ajuda fechar={() => setAjuda(false)} />}
-      {cacada && !ajuda && <Resultado r={cacada} nome={nome(cacada.jogador)} fechar={() => setCacadaVista(cacada.numero)} />}
+      {cacada && !ajuda && <Resultado r={cacada} nome={nome(cacada.jogador)} ataque={G.cooperativo} fechar={() => setCacadaVista(cacada.numero)} />}
       {!cacada && passarPara && (
         <Janela key={`passe-${passarPara}`} titulo="Passe o aparelho">
           <p>Agora é a vez de <b>{nome(passarPara)}</b>. Só confirme quando a pessoa certa estiver com a tela.</p>
@@ -195,11 +220,12 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
         </Janela>
       )}
       {fim && !cacada && !fimVisto && (
-        <Janela key="fim" titulo={fim.vencedores.length > 1 ? 'Vitória compartilhada!' : `Vitória: ${nome(fim.vencedores[0])}`}>
+        <Janela key="fim" titulo={fim.grupo ? (fim.grupo.venceu ? 'Vitória: o Oeste está salvo!' : 'Derrota: o caos dominou o Oeste') : fim.vencedores.length > 1 ? 'Vitória compartilhada!' : `Vitória: ${nome(fim.vencedores[0])}`}>
+          {fim.grupo && <p>Pacificação <b>{fim.grupo.pacificacao}</b> × <b>{fim.grupo.caos}</b> Caos. {fim.grupo.venceu ? 'O grupo protegeu as cidades.' : 'O grupo precisava de mais PF do que o caos.'}</p>}
           {fim.duelo && <p>A fama empatou, e o duelo foi decidido pela melhor mão de pôquer.</p>}
           <ol className="placar">
             {[...G.ordem].sort((a, b) => fim.pf[b] - fim.pf[a]).map((id) => (
-              <li key={id}><span>{fim.vencedores.includes(id) ? '★ ' : ''}{nome(id)}</span><b>{fim.pf[id]} PF</b></li>
+              <li key={id}><span>{!fim.grupo && fim.vencedores.includes(id) ? '★ ' : ''}{nome(id)}</span><b>{fim.pf[id]} PF</b></li>
             ))}
           </ol>
           <div className="linha">
@@ -212,7 +238,7 @@ export function Mesa({ config, sair }: { config: Configuracao; sair: () => void 
   );
 }
 
-function Rival({ j, nome, ativo }: { j: Jogador; nome: string; ativo: boolean }) {
+function Rival({ j, nome, ativo, maoAberta }: { j: Jogador; nome: string; ativo: boolean; maoAberta: boolean }) {
   return (
     <article className={`rival${ativo ? ' ativo' : ''}`}>
       {j.personagem ? <CartaPersonagem id={j.personagem} tamanho="p" /> : <CartaVerso tamanho="p" rotulo="Personagem não escolhido" />}
@@ -223,6 +249,7 @@ function Rival({ j, nome, ativo }: { j: Jogador; nome: string; ativo: boolean })
           {[...j.bens, ...j.capangas].map((c) => <CartaJogo key={c.id} carta={c} tamanho="p" />)}
           {j.premios.map((p) => <CartaProcurado key={p} id={p} tamanho="p" />)}
         </div>
+        {maoAberta && j.mao.length > 0 && <><p>Mão</p><div className="ocultas">{j.mao.map((c) => <CartaJogo key={c.id} carta={c} tamanho="p" />)}</div></>}
       </div>
     </article>
   );
@@ -259,8 +286,8 @@ function ManterCapangas({ eu, marcadas, fazer }: { eu: Jogador; marcadas: string
   );
 }
 
-function Acoes({ G, eu, naMao, vender, noMercado, alvo, fazer }: {
-  G: EstadoWanted; eu: Jogador; naMao: Carta[]; vender: Carta[]; noMercado: number[]; alvo: number | null; fazer: Fazer;
+function Acoes({ G, eu, naMao, vender, noMercado, alvo, fazer, abrirEventos }: {
+  G: EstadoWanted; eu: Jogador; naMao: Carta[]; vender: Carta[]; noMercado: number[]; alvo: number | null; fazer: Fazer; abrirEventos?: () => void;
 }) {
   const somaMercado = soma(noMercado.map((i) => G.mercado[i]?.nivel ?? 0));
   const limite = limitePreparar(eu.personagem);
@@ -275,6 +302,15 @@ function Acoes({ G, eu, naMao, vender, noMercado, alvo, fazer }: {
     naMao.filter((c) => serveComo(c, 'pista')), eu.mao.filter((c) => serveComo(c, 'pista')),
     PROCURADOS[ativo.id].pistas, (c) => valorPistas([c], eu.personagem),
   );
+  // Straight: a soma da sequência vale como dinheiro. Só aparece quando paga o que está marcado.
+  const sequencia = G.eventos && baixar.length
+    ? combinacoes('straight', eu.mao.filter((c) => !baixar.includes(c))).filter((m) => valorDinheiro(m) >= falta).at(-1) : undefined;
+  // Trinca no cooperativo: vale como pistas, completada com pistas comuns se for preciso.
+  const implacavel = ativo && G.eventos && G.cooperativo ? combinacoes('trinca', eu.mao).map((trinca) => ({
+    trinca,
+    resto: menorPagamento(eu.mao.filter((c) => serveComo(c, 'pista') && !trinca.includes(c)),
+      PROCURADOS[ativo.id].pistas - valorPistas(trinca, eu.personagem), (c) => valorPistas([c], eu.personagem)),
+  })).find((x) => x.resto) : undefined;
   const previsao = ativo && eu.personagem && calcularCacada({
     personagem: eu.personagem, premios: eu.premios, bens: eu.bens, capangas: eu.capangas, procurado: ativo.id,
     anexadas: ativo.anexadas.map((a) => a.carta).filter((c) => c.nivel), topo: [],
@@ -298,6 +334,11 @@ function Acoes({ G, eu, naMao, vender, noMercado, alvo, fazer }: {
           : !compra.suficiente ? `custa ${custo}: falta dinheiro`
           : `custa ${custo}: ${[...vender.map((c) => `vende ${nomeCarta(c)}`), ...compra.cartas.map(nomeCarta)].join(' + ')}`}</small>
       </button>
+      {sequencia && (
+        <button type="button" onClick={() => fazer('comprar', baixar.map((c) => c.id), [], vender.map((c) => c.id), sequencia.map((c) => c.id))}>
+          Comprar com {NOME_MAO.straight}<small>gasta {sequencia.map(nomeCarta).join(' + ')}</small>
+        </button>
+      )}
       <button type="button" disabled={G.explorou} onClick={() => fazer('explorar')}>
         Explorar<small>{G.explorou ? 'já usada neste turno' : 'troca o mercado'}</small>
       </button>
@@ -307,12 +348,22 @@ function Acoes({ G, eu, naMao, vender, noMercado, alvo, fazer }: {
       <button type="button" className="principal" disabled={!pistas?.suficiente} onClick={() => fazer('cacar', alvo, pistas!.cartas.map((c) => c.id))}>
         Caçar<small>{!ativo ? 'escolha um procurado' : pistas!.suficiente ? `gasta ${pistas!.cartas.map(nomeCarta).join(' + ')}` : `precisa de ${PROCURADOS[ativo.id].pistas} em pistas`}</small>
       </button>
+      {implacavel && (
+        <button type="button" className="principal" onClick={() => fazer('cacar', alvo, implacavel.resto!.map((c) => c.id), implacavel.trinca.map((c) => c.id))}>
+          Caçar com {NOME_MAO.trinca}<small>gasta {[...implacavel.trinca, ...implacavel.resto!].map(nomeCarta).join(' + ')}</small>
+        </button>
+      )}
+      {G.eventos && (
+        <button type="button" className={abrirEventos ? 'evento' : ''} disabled={!abrirEventos} onClick={abrirEventos}>
+          Eventos<small>{abrirEventos ? 'você tem uma mão pronta' : 'sem mão para jogar agora'}</small>
+        </button>
+      )}
       <button type="button" onClick={() => fazer('encerrarAcoes')}>Passar</button>
     </>
   );
 }
 
-function Resultado({ r, nome, fechar }: { r: ResultadoCacada; nome: string; fechar: () => void }) {
+function Resultado({ r, nome, ataque, fechar }: { r: ResultadoCacada; nome: string; ataque: boolean; fechar: () => void }) {
   const lado = (titulo: string, linhas: ResultadoCacada['linhasCacador'], total: number) => (
     <div>
       <h3>{titulo}</h3>
@@ -331,7 +382,8 @@ function Resultado({ r, nome, fechar }: { r: ResultadoCacada; nome: string; fech
         {lado(nome, r.linhasCacador, r.totalCacador)}
         {lado(PROCURADOS[r.procurado].nome, r.linhasProcurado, r.totalProcurado)}
       </div>
-      <p>Cartas que estavam ocultas:</p>
+      {ataque && !r.venceu && <p><b>Com todas as cartas reveladas, o procurado atacou a cidade.</b> Ele foi para a Pilha de Caos.</p>}
+      <p>Cartas anexadas ao procurado:</p>
       <div className="ocultas">{r.anexadas.map((c) => <CartaJogo key={c.id} carta={c} tamanho="p" />)}</div>
       {r.topo.length > 0 && <><p>Reveladas do deck por Ezekiel:</p><div className="ocultas">{r.topo.map((c) => <CartaJogo key={c.id} carta={c} tamanho="p" />)}</div></>}
       {r.perdidas.length > 0 && <p>Efeito do procurado descartou: {r.perdidas.map(nomeCarta).join(', ')}.</p>}

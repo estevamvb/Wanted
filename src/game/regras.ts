@@ -43,6 +43,9 @@ export interface EntradaCacada {
   anexadas: Carta[];
   /** 3 cartas do topo do deck; usadas apenas por Ezekiel. */
   topo?: Carta[];
+  bonusCacador?: number;
+  bonusProcurado?: number;
+  anularAnexos?: boolean;
 }
 
 /** Passos 5 a 7 da caçada: efeitos do procurado, efeitos do jogador e comparação. */
@@ -72,7 +75,8 @@ export function calcularCacada(e: EntradaCacada): CalculoCacada {
       break;
     }
   }
-  for (const c of e.anexadas) if (c.tipo === 'bem' || c.tipo === 'capanga') linhasP.push({ rotulo: nomeCarta(c), valor: c.nivel });
+  for (const c of e.anexadas) if (c.tipo === 'bem' || c.tipo === 'capanga') linhasP.push({ rotulo: nomeCarta(c), valor: e.anularAnexos ? 0 : c.nivel });
+  bonusP('Emboscada!', e.bonusProcurado ?? 0);
 
   const fica = (c: Carta) => !perdidas.some((p) => p.id === c.id);
   const bens = e.bens.filter(fica);
@@ -91,6 +95,8 @@ export function calcularCacada(e: EntradaCacada): CalculoCacada {
     case 'zoe': bonusC(bens.filter((b) => b.nivel <= 4).length); break;
   }
 
+  if (e.bonusCacador) linhasC.push({ rotulo: 'Tiro certeiro!', valor: e.bonusCacador });
+
   const totalCacador = soma(linhasC.map((l) => l.valor));
   const totalProcurado = soma(linhasP.map((l) => l.valor));
   // Empate: vitória do procurado.
@@ -105,10 +111,23 @@ export function jogadorSorteGrande(G: EstadoWanted, atual: string): string {
   return fila.find((p) => totalPF(G.jogadores[p].premios) === menorPF)!;
 }
 
+/**
+ * Cooperativo: a cada quantos turnos um procurado avança. O manual pede 1 (difícil); os outros
+ * ritmos existem porque, com mais jogadores, cada um tem menos turnos até os ataques.
+ */
+export const INTERVALO_AVANCO = { facil: 3, normal: 2, dificil: 1 } as const;
+
+/** Cooperativo: Pacificação e Caos são contados em PF. */
+export function placarGrupo(G: EstadoWanted) {
+  const pacificacao = soma(Object.values(G.jogadores).map((j) => totalPF(j.premios)));
+  const caos = totalPF(G.caos);
+  return { venceu: pacificacao > caos, pacificacao, caos };
+}
+
 /** Jogador que precisa agir agora. */
 export const quemDecide = (G: EstadoWanted, jogadorDaVez: string) => G.pendencias[0]?.jogador ?? jogadorDaVez;
 
-export function podeCacar(G: EstadoWanted, j: Jogador, posicao: number, pistas: Carta[]): boolean {
+export function podeCacar(G: EstadoWanted, j: Jogador, posicao: number, pistas: Carta[], trinca: Carta[] = []): boolean {
   const ativo = G.ativos[posicao];
-  return !!ativo && podePagar(pistas, 'pista') && valorPistas(pistas, j.personagem) >= PROCURADOS[ativo.id].pistas;
+  return !!ativo && podePagar(pistas, 'pista') && valorPistas([...pistas, ...trinca], j.personagem) >= PROCURADOS[ativo.id].pistas;
 }
